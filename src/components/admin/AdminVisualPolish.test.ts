@@ -78,8 +78,12 @@ describe('admin design tokens (light single theme)', () => {
 
 describe('three-tier button system (32px, no outlined secondary)', () => {
   it('removes every 44px control height from the admin stylesheet', () => {
+    // 44px 高的描边按钮时代已结束；唯一允许 44px 的地方是仪表盘空态的装饰圆底（非交互控件）。
     expect(css).not.toContain('min-height:44px');
-    expect(css).not.toContain('width:44px');
+    // 任何按钮/输入等控件不得回到 44px 宽高；空态图标圆底是唯一的 44px 例外。
+    expect(css).not.toMatch(/\.admin-button[^{]*\{[^}]*44px/);
+    const iconHolder = css.match(/\.admin-root \.admin-dash-empty-state-icon \{[^}]*\}/)?.[0] ?? '';
+    expect(iconHolder).toContain('width:44px');
   });
   it('keeps primary solid, secondary borderless-transparent and danger solid at 32px', () => {
     expect(css).toContain('.admin-button--primary { background:var(--admin-primary); color:#fff; }');

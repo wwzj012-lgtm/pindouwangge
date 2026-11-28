@@ -6,11 +6,14 @@
  *
  * 折线：左轴「错误率 %」（后端算好的 errorRatePct，前端不做除法）、右轴「平均耗时 ms」。
  * 每日错误数不单独成线，放在 tooltip 副行（错误 N 次 / 请求 M 次），避免同构图堆叠。
+ * 空态（视觉精修批次 2）：success 色正向表达「系统运行正常」——空错误是好状态。
  */
 
 import React, { Suspense, useMemo } from 'react';
+import { ShieldCheck } from 'lucide-react';
 import type { DashboardAnalytics, DashboardRange } from '../adminDashboardModel';
 import { dashboardChartRows, formatCount, formatDurationMs, formatRatePercent, qualityIsEmpty } from '../adminDashboardModel';
+import { DashboardEmptyState } from './DashboardEmptyState';
 import { useAdminChartColors } from './useAdminChartColors';
 
 const LazyQualityChart = React.lazy(() => import('./AdminDashboardCharts').then(module => ({ default: module.DashboardQualityChart })));
@@ -24,7 +27,7 @@ export function DashboardQuality({ analytics, range }: { analytics: DashboardAna
   return <section className="admin-dash-panel" aria-labelledby="admin-dash-quality-title" data-dashboard-quality>
     <div className="admin-dash-panel-head">
       <div>
-        <h2 id="admin-dash-quality-title">错误率与耗时</h2>
+        <h2 id="admin-dash-quality-title"><i className="admin-dash-dot" data-tone="series-3" aria-hidden="true" />错误率与耗时</h2>
         <p className="admin-dash-scope">代理口径：真实错误率 ≥ 展示值（成功只统计白名单路由埋点）</p>
       </div>
     </div>
@@ -38,7 +41,9 @@ export function DashboardQuality({ analytics, range }: { analytics: DashboardAna
       样本：错误 {formatCount(quality?.errors ?? null)} 次 / 请求 {formatCount(quality?.requests ?? null)} 次 · 耗时样本 {formatCount(quality?.durationSamples ?? null)} 次
     </p>
     {empty
-      ? <p className="admin-dash-empty" data-dashboard-quality-empty>近 {range} 天无错误与耗时记录</p>
+      ? <DashboardEmptyState icon={ShieldCheck} tone="success" scope="quality" fill
+        title={`近 ${range} 天没有错误记录`}
+        description="系统运行正常" />
       : <div className="admin-dash-chart admin-dash-chart--quality" data-dashboard-chart="quality">
         <Suspense fallback={<div className="admin-dash-chart-skeleton" style={{ height: 200 }} role="status" aria-live="polite"><span className="admin-hidden-text">图表加载中</span></div>}>
           <LazyQualityChart rows={rows} colors={colors} />

@@ -151,7 +151,7 @@ describe('admin density: main trend chart is a lazy 220px Recharts panel', () =>
   });
   it('collapses an all-zero window to one gray line instead of an empty plot', () => {
     expect(trendSrc).toContain('trendIsEmpty(rows)');
-    expect(trendSrc).toContain('近 {range} 天无新增');
+    expect(trendSrc).toContain('近 ${range} 天还没有数据');
     const emptyRule = css.match(/\.admin-root \.admin-dash-empty \{[^}]*\}/)?.[0] ?? '';
     expect(emptyRule).toContain('font-size:12px');
     expect(emptyRule).toContain('color:var(--admin-muted)');

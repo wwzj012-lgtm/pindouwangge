@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -12,7 +14,11 @@ import { DashboardTrendSection } from './DashboardTrendSection';
 /**
  * A/C/D 区块渲染断言（不引 recharts：图表走 Suspense 懒加载，服务端渲染只出骨架/空态）。
  * 覆盖 PRD 验收：无数据「—」、本期无样本、口径不可比、待举报只认 open、代理口径文案。
+ * 视觉精修批次 2：KPI 图标 chip、统一空态组件、C 区等高样式、待办语义副行。
  */
+
+const cssPath = fileURLToPath(new URL('../admin.css', import.meta.url));
+const css = readFileSync(cssPath, 'utf8');
 
 const emptySeriesPoint = { date: '2025-11-11', newUsers: 0, activeUsersProxy: 0, works: 0, posts: 0, completions: 0, errors: 0, avgDurationMs: null };
 
@@ -71,6 +77,43 @@ describe('KPI cards (A 区)', () => {
     expect(html).toContain('1.2%');
     expect(html).toContain('代理口径');
   });
+  it('renders an icon chip on every card with semantic tones (primary/teal/warning/danger)', () => {
+    const html = render(React.createElement(DashboardKpiCards, { analytics: analytics(), range: 7 }));
+    expect(html).toContain('data-kpi-icon="creators"');
+    expect(html).toContain('data-kpi-icon="conversion"');
+    expect(html).toContain('data-kpi-icon="pending"');
+    expect(html).toContain('data-kpi-icon="error-rate"');
+    // 四枚 lucide 图标（SVG）都渲染出来了，语义 tone 与卡对应。
+    expect(html).toContain('data-tone="primary" data-kpi-icon="creators"');
+    expect(html).toContain('data-tone="teal" data-kpi-icon="conversion"');
+    expect(html).toContain('data-tone="warning" data-kpi-icon="pending"');
+    expect(html).toContain('data-tone="danger" data-kpi-icon="error-rate"');
+    expect((html.match(/data-kpi-icon="[a-z-]+" aria-hidden="true"><svg/g) ?? []).length).toBe(4);
+  });
+  it('marks pending >0 with a warning value tone and a 需处理 badge', () => {
+    const html = render(React.createElement(DashboardKpiCards, { analytics: analytics(), range: 7 }));
+    expect(html).toContain('data-kpi-value="pending" data-tone="warning"');
+    expect(html).toContain('data-kpi-badge="pending"');
+    expect(html).toContain('需处理');
+  });
+  it('marks a nonzero error rate with the danger value tone', () => {
+    const html = render(React.createElement(DashboardKpiCards, { analytics: analytics(), range: 7 }));
+    expect(html).toContain('data-kpi-value="error-rate" data-tone="danger"');
+  });
+  it('drops the badge and semantic tones when there is nothing to act on', () => {
+    const quiet = analytics({
+      kpis: {
+        todayNewCreators: 0, todayNewCreatorsPrevSameTime: 0, todayNewCreatorsDeltaPct: null,
+        publishConversion: { numerator: 0, denominator: 0, rate: null },
+        pendingTotal: 0, pendingBreakdown: { reviews: 0, reports: 0, reportsReviewing: 0 },
+        errorRate24hProxy: { errors: 0, requests: 0, rate: null },
+      },
+    });
+    const html = render(React.createElement(DashboardKpiCards, { analytics: quiet, range: 7 }));
+    expect(html).not.toContain('需处理');
+    expect(html).not.toContain('data-kpi-value="pending" data-tone');
+    expect(html).not.toContain('data-kpi-value="error-rate" data-tone');
+  });
   it('renders em dashes (never zeros) when analytics is missing', () => {
     const html = render(React.createElement(DashboardKpiCards, { analytics: null, range: 30 }));
     expect(html).toContain('30 天发布转化率');
@@ -104,14 +147,18 @@ describe('funnel (C 区)', () => {
     expect(html).toContain('34.0%'); // 140/412
     expect(html).toContain('data-funnel-step-rate="completions"');
     expect(html).toContain('data-funnel-overall');
+    // 口径说明块：压轴信息填充（C 区等高）。
+    expect(html).toContain('data-funnel-caliber');
+    expect(html).toContain('口径说明');
   });
-  it('shows 本期无样本 for an empty window instead of NaN/Infinity', () => {
+  it('shows the unified empty state for an empty window instead of 本期无样本 lines', () => {
     const html = render(React.createElement(DashboardFunnel, {
       funnel: { works: 0, completions: 0, posts: 0, stepRate: { toCompletion: null, toPublish: null }, overallRate: null, completionsAreEvents: true },
     }));
-    // 两步转化率 + 总转化率 + 结论行，全部如实说「本期无样本」，不出现 NaN/Infinity。
-    expect(html.match(/本期无样本/g)?.length).toBe(4);
-    expect(html).toContain('data-funnel-conclusion');
+    expect(html).toContain('data-empty-scope="funnel"');
+    expect(html).toContain('本期没有图纸创建记录');
+    expect(html).toContain('先有创建，才有转化漏斗');
+    expect(html).toContain('admin-dash-empty-state--fill');
     expect(html).not.toContain('NaN');
     expect(html).not.toContain('Infinity');
   });
@@ -123,10 +170,10 @@ describe('funnel (C 区)', () => {
     expect(html).not.toContain('300.0%');
     expect(html).not.toContain('200.0%');
   });
-  it('renders em dashes when the funnel block is absent', () => {
+  it('renders the unified empty state when the funnel block is absent', () => {
     const html = render(React.createElement(DashboardFunnel, { funnel: null }));
-    expect(html).toContain('本期无样本');
-    expect(html).toContain('data-funnel-value="works">—<');
+    expect(html).toContain('data-empty-scope="funnel"');
+    expect(html).toContain('本期没有图纸创建记录');
     expect(html).not.toContain('NaN');
     expect(html).not.toContain('Infinity');
   });
@@ -143,13 +190,17 @@ describe('quality (C 区)', () => {
     expect(html).toContain('HTTP_500');
     expect(html).toContain('耗时样本 640 次');
   });
-  it('collapses an all-quiet window to one line and no chart', () => {
+  it('collapses an all-quiet window to a success empty state and no chart', () => {
     const quiet = analytics({
       series: [emptySeriesPoint],
       quality: { errorRateProxy: null, errors: 0, requests: 0, avgDurationMs: null, maxDurationMs: null, durationSamples: 0, errorCodesTop5: [], unresolvedErrors: 0 },
     });
     const html = render(React.createElement(DashboardQuality, { analytics: quiet, range: 30 }));
-    expect(html).toContain('近 30 天无错误与耗时记录');
+    // 空错误是好状态：success 色正向表达。
+    expect(html).toContain('data-empty-scope="quality"');
+    expect(html).toContain('data-tone="success"');
+    expect(html).toContain('近 30 天没有错误记录');
+    expect(html).toContain('系统运行正常');
     expect(html).toContain('近 30 天无错误码记录');
     expect(html).not.toContain('NaN');
   });
@@ -168,9 +219,20 @@ describe('todo bar (D 区)', () => {
     expect(html).toContain('data-todo-value="reviews">3<');
     expect(html).toContain('data-todo-value="reports">2<');
     expect(html).toContain('复核中 1 条（不计入）');
-    expect(html).toContain('低库存阈值 50');
-    // 低库存 → danger 态（视觉告警），但仍不把 reviewing 并入待举报。
+    // 低库存 → danger 数值 + danger 副行「低于阈值 50」。
+    expect(html).toContain('低于阈值 50');
+    expect(html).toMatch(/data-todo-value="codes">42<\/strong>/);
     expect(html).toContain('data-tone="danger"');
+    expect(html).not.toContain('data-tone="success"');
+  });
+  it('shows success 充足 sub-lines when everything is clear', () => {
+    const html = render(React.createElement(DashboardTodoBar, {
+      todo: { pendingReviews: 0, pendingReports: 0, lowStockCodes: false, availableCodes: 120, lowStockThreshold: 50 },
+      analytics: null,
+      onDrill: () => undefined,
+    }));
+    expect((html.match(/data-tone="success">充足</g) ?? []).length).toBe(3);
+    expect(html).not.toContain('低于阈值');
   });
   it('renders em dashes when todo is absent instead of zeros', () => {
     const html = render(React.createElement(DashboardTodoBar, { todo: null, analytics: null, onDrill: () => undefined }));
@@ -179,9 +241,12 @@ describe('todo bar (D 区)', () => {
 });
 
 describe('trend section (B 区)', () => {
-  it('collapses an all-zero window to one gray line and never mounts the chart', () => {
+  it('collapses an all-zero window to the unified empty state and never mounts the chart', () => {
     const html = render(React.createElement(DashboardTrendSection, { analytics: analytics(), range: 7, loading: false }));
-    expect(html).toContain('近 7 天无新增');
+    expect(html).toContain('data-empty-scope="trend"');
+    expect(html).toContain('data-tone="primary"');
+    expect(html).toContain('近 7 天还没有数据');
+    expect(html).toContain('用户产生注册、创建或发布后，这里会出现趋势图');
     expect(html).toContain('UTC 0 点切分');
     expect(html).not.toContain('data-dashboard-chart="trend"');
   });
@@ -192,6 +257,62 @@ describe('trend section (B 区)', () => {
     const html = render(React.createElement(DashboardTrendSection, { analytics: withData, range: 7, loading: false }));
     expect(html).toContain('data-dashboard-chart="trend"');
     expect(html).toContain('data-dashboard-chart-skeleton');
-    expect(html).not.toContain('近 7 天无新增');
+    expect(html).not.toContain('近 7 天还没有数据');
+  });
+});
+
+describe('visual polish batch 2 (shared empty state + equal-height C grid)', () => {
+  it('renders an icon inside every empty state', () => {
+    const html = render(React.createElement(DashboardTrendSection, { analytics: analytics(), range: 7, loading: false }));
+    // 空态圆底里有一枚 lucide 图标（20px SVG）。
+    expect(html).toMatch(/admin-dash-empty-state-icon" aria-hidden="true"><svg/);
+  });
+  it('keeps the C grid equal-height plumbing in admin.css (stretch + flex fill + data-independent min-height)', () => {
+    const grid = css.match(/\.admin-root \.admin-dash-grid \{[^}]*\}/)?.[0] ?? '';
+    expect(grid).toContain('align-items:stretch');
+    const panel = css.match(/\.admin-root \.admin-dash-grid > \.admin-dash-panel \{[^}]*\}/)?.[0] ?? '';
+    expect(panel).toContain('display:flex');
+    expect(panel).toContain('flex-direction:column');
+    // 高度数据无关：C 区固定 min-height（桌面 528 ≥ 数据自然高 524；堆叠 560 ≥ 质量卡 559）。
+    expect(panel).toContain('min-height:528px');
+    expect(css).toMatch(/@media \(max-width:1023px\) \{[^@]*\.admin-root \.admin-dash-grid > \.admin-dash-panel \{ min-height:560px; \}/);
+    const funnel = css.match(/\.admin-root \.admin-dash-grid \.admin-dash-funnel \{[^}]*\}/)?.[0] ?? '';
+    expect(funnel).toContain('align-content:space-between');
+    expect(css).toContain('.admin-root .admin-dash-grid .admin-dash-empty-state--fill { flex:1; }');
+  });
+  it('pins the trend empty state to the chart height (220 desktop / 180 mobile) so section height is data-independent', () => {
+    const rule = css.match(/\.admin-root \.admin-dash-empty-state--trend \{[^}]*\}/)?.[0] ?? '';
+    expect(rule).toContain('min-height:220px');
+    const mobile = css.match(/@media \(max-width:639px\) \{[\s\S]*?\.admin-root \.admin-dash-empty-state--trend \{ min-height:180px; \}/)?.[0] ?? '';
+    expect(mobile).toContain('min-height:180px');
+  });
+  it('always renders the todo note slot with a reserved line height (item height data-independent)', () => {
+    const note = css.match(/\.admin-root \.admin-dash-todo-note \{[^}]*\}/)?.[0] ?? '';
+    expect(note).toContain('min-height:18px');
+    const todoSrc = readFileSync(fileURLToPath(new URL('./DashboardTodoBar.tsx', import.meta.url)), 'utf8');
+    expect(todoSrc).toContain('data-tone={item.noteTone}>{item.note}</small>');
+    expect(todoSrc).not.toContain('item.note && <small');
+  });
+  it('keeps section color dots on token series colors only', () => {
+    // series-1 是圆点默认色（基础规则），2–4 各有 tone 覆盖，全部走序列 token。
+    const dot = css.match(/\.admin-root \.admin-dash-dot \{[^}]*\}/)?.[0] ?? '';
+    expect(dot).toContain('background:var(--admin-series-1)');
+    for (const tone of ['series-2', 'series-3', 'series-4']) {
+      expect(css).toMatch(new RegExp(`\\.admin-root \\.admin-dash-dot\\[data-tone='${tone}'\\] \\{ background:var\\(--admin-${tone}\\);? \\}`));
+    }
+    expect(dot).toContain('width:8px');
+    expect(dot).toContain('height:8px');
+    expect(dot).toContain('border-radius:999px');
+  });
+  it('styles the KPI icon chip from tokens (36×36, 8px radius, soft backgrounds)', () => {
+    const chip = css.match(/\.admin-root \.admin-dash-kpi-icon \{[^}]*\}/)?.[0] ?? '';
+    expect(chip).toContain('width:36px');
+    expect(chip).toContain('height:36px');
+    expect(chip).toContain('border-radius:var(--admin-radius)');
+    expect(chip).toContain('background:var(--admin-primary-soft)');
+    expect(css).toMatch(/\.admin-root \.admin-dash-kpi-icon\[data-tone='teal'\] \{ background:var\(--admin-teal-soft\)/);
+    expect(css).toContain('--admin-teal-soft:#f0fdfa');
+    const svg = css.match(/\.admin-root \.admin-dash-kpi-icon svg \{[^}]*\}/)?.[0] ?? '';
+    expect(svg).toContain('width:24px');
   });
 });

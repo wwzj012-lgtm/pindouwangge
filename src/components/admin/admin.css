@@ -6,6 +6,8 @@
   --admin-text-secondary:#475569;
   --admin-border:#e2e8f0;
   --admin-primary:#4f46e5; --admin-primary-hover:#4338ca; --admin-primary-soft:#eef2ff;
+  /* teal soft 底（图标 chip / 空态圆底用）：series-2 #0d9488 对其 3.59:1，满足图形对象 ≥3:1。 */
+  --admin-teal-soft:#f0fdfa;
   /* 文字级对比度修正（PRD §5，均已实测）：danger 6.47:1、success 5.02:1、faint 5.98:1。 */
   --admin-danger:#b91c1c; --admin-danger-soft:#fef2f2; --admin-warning:#b45309; --admin-warning-soft:#fffbeb;
   --admin-success:#15803d; --admin-success-soft:#f0fdf4; --admin-warning-ink:var(--admin-warning);
@@ -23,7 +25,7 @@
   --admin-bg:#0f172a; --admin-surface:#131c2b; --admin-subtle:#1b2434; --admin-ink:#e6edf7; --admin-muted:#94a3b8; --admin-faint:#cbd5e1;
   --admin-border:#243044; --admin-primary:#818cf8; --admin-primary-soft:#1e2740;
   --admin-danger:#fca5a5; --admin-danger-soft:#2a1720; --admin-success:#86efac; --admin-success-soft:#12251c;
-  --admin-warning:#fcd34d; --admin-warning-soft:#2a2211;
+  --admin-warning:#fcd34d; --admin-warning-soft:#2a2211; --admin-teal-soft:#0e2a28;
   --admin-series-1:#818cf8; --admin-series-2:#2dd4bf; --admin-series-3:#fbbf24; --admin-series-4:#c4b5fd; --admin-series-5:#fb7185;
   --admin-grid:#243044; --admin-axis-text:#94a3b8;
 }
@@ -110,12 +112,23 @@
 /* ===== 仪表盘（批次 6 重做）：A 决策卡 → B 趋势主图 → C 转化与质量 → D 待办 =====
    规范来源 PRD §3/§5：卡片内边距 10–12px、卡片间距 8–12px、无 24px 以上空带；
    字号只用 12/13/16/22–24px 四档；全部数字 tabular-nums；颜色只走变量。 */
-.admin-root .admin-dash-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-bottom:12px; }
+.admin-root .admin-dash-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:12px; }
 .admin-root .admin-dash-kpi { display:flex; flex-direction:column; gap:4px; min-width:0; min-height:92px; padding:10px 12px; border:0; border-radius:var(--admin-radius); background:var(--admin-surface); box-shadow:var(--admin-shadow); }
 .admin-root .admin-dash-kpi--ghost { background:var(--admin-subtle); box-shadow:none; }
+/* 图标 chip：36×36 / 8px 圆角 / soft 底，四卡统一右上；颜色只走 token。 */
+.admin-root .admin-dash-kpi-head { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:36px; }
+.admin-root .admin-dash-kpi-head-title { display:flex; align-items:center; gap:6px; min-width:0; }
 .admin-root .admin-dash-kpi-label { color:var(--admin-muted); font-size:12px; line-height:1.3; }
-.admin-root .admin-dash-kpi-value { font-size:24px; line-height:1.2; font-weight:600; letter-spacing:-.01em; font-variant-numeric:tabular-nums; color:var(--admin-ink); }
+.admin-root .admin-dash-kpi-icon { display:grid; place-items:center; width:36px; height:36px; flex-shrink:0; border-radius:var(--admin-radius); background:var(--admin-primary-soft); color:var(--admin-primary); }
+.admin-root .admin-dash-kpi-icon[data-tone='teal'] { background:var(--admin-teal-soft); color:var(--admin-series-2); }
+.admin-root .admin-dash-kpi-icon[data-tone='warning'] { background:var(--admin-warning-soft); color:var(--admin-warning); }
+.admin-root .admin-dash-kpi-icon[data-tone='danger'] { background:var(--admin-danger-soft); color:var(--admin-danger); }
+.admin-root .admin-dash-kpi-icon svg { width:24px; height:24px; }
+.admin-root .admin-dash-kpi-badge { display:inline-flex; align-items:center; height:20px; flex-shrink:0; padding:1px 8px; border-radius:999px; background:var(--admin-warning-soft); color:var(--admin-warning); font-size:12px; font-weight:500; }
+.admin-root .admin-dash-kpi-value { min-height:29px; font-size:24px; line-height:1.2; font-weight:600; letter-spacing:-.01em; font-variant-numeric:tabular-nums; color:var(--admin-ink); }
 .admin-root .admin-dash-kpi-value[data-tone='muted'] { font-size:16px; color:var(--admin-muted); }
+.admin-root .admin-dash-kpi-value[data-tone='warning'] { color:var(--admin-warning); }
+.admin-root .admin-dash-kpi-value[data-tone='danger'] { color:var(--admin-danger); }
 .admin-root .admin-dash-kpi-sub { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; margin:auto 0 0; color:var(--admin-muted); font-size:12px; line-height:1.4; font-variant-numeric:tabular-nums; }
 .admin-root .admin-dash-kpi-scope { color:var(--admin-faint); font-size:12px; }
 /* 涨跌只用箭头 + 正负号表达；跌不用红色（PRD §5 禁止红涨绿跌）。 */
@@ -126,11 +139,26 @@
 
 .admin-root .admin-dash-panel { margin-top:0; padding:10px 12px; border:0; border-radius:var(--admin-radius); background:var(--admin-surface); box-shadow:var(--admin-shadow); min-width:0; }
 .admin-root .admin-dash-panel-head { display:flex; align-items:flex-start; justify-content:space-between; gap:8px 12px; flex-wrap:wrap; margin-bottom:8px; }
-.admin-root .admin-dash-panel-head h2 { margin:0; font-size:16px; font-weight:600; letter-spacing:-.01em; }
+.admin-root .admin-dash-panel-head h2 { display:flex; align-items:center; margin:0; font-size:16px; font-weight:600; letter-spacing:-.01em; }
+/* 区块色标圆点：8×8 / 999px 胶囊，只用图表序列色 token（趋势①漏斗②质量③待办④）。 */
+.admin-root .admin-dash-dot { display:inline-block; flex-shrink:0; width:8px; height:8px; margin-right:6px; border-radius:999px; background:var(--admin-series-1); }
+.admin-root .admin-dash-dot[data-tone='series-2'] { background:var(--admin-series-2); }
+.admin-root .admin-dash-dot[data-tone='series-3'] { background:var(--admin-series-3); }
+.admin-root .admin-dash-dot[data-tone='series-4'] { background:var(--admin-series-4); }
 .admin-root .admin-dash-scope { margin:2px 0 0; color:var(--admin-muted); font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
 .admin-root .admin-dash-compare { margin-top:8px; color:var(--admin-faint); }
 .admin-root .admin-dash-empty { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:0; padding:8px 12px; border-radius:var(--admin-radius); background:var(--admin-subtle); color:var(--admin-muted); font-size:12px; line-height:1.5; }
 .admin-root .admin-dash-empty--inline { background:transparent; padding:4px 0; }
+/* 统一空态（视觉精修批次 2）：soft 圆底图标 + 主/副文案；颜色只走 token，不伪造数据。 */
+.admin-root .admin-dash-empty-state { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:12px; border-radius:var(--admin-radius); background:var(--admin-subtle); text-align:center; }
+.admin-root .admin-dash-empty-state-icon { display:grid; place-items:center; width:44px; height:44px; flex-shrink:0; border-radius:999px; background:var(--admin-primary-soft); color:var(--admin-primary); }
+.admin-root .admin-dash-empty-state-icon svg { width:20px; height:20px; }
+.admin-root .admin-dash-empty-state[data-tone='teal'] .admin-dash-empty-state-icon { background:var(--admin-teal-soft); color:var(--admin-series-2); }
+.admin-root .admin-dash-empty-state[data-tone='success'] .admin-dash-empty-state-icon { background:var(--admin-success-soft); color:var(--admin-success); }
+.admin-root .admin-dash-empty-state-title { margin:0; color:var(--admin-ink); font-size:13px; font-weight:600; line-height:1.4; }
+.admin-root .admin-dash-empty-state-desc { margin:0; color:var(--admin-text-secondary); font-size:11px; line-height:1.5; }
+/* B 区空态占位与真实图表同高（220/180，媒体查询随图高）：趋势区高度数据无关。 */
+.admin-root .admin-dash-empty-state--trend { min-height:220px; }
 .admin-root .admin-dash-footnote { margin:8px 0 0; color:var(--admin-faint); font-size:12px; line-height:1.6; font-variant-numeric:tabular-nums; }
 
 /* 时间范围切换（右上角分段控件，32px 高、8px 圆角） */
@@ -165,11 +193,13 @@
 .admin-root .admin-dash-skeleton { display:grid; gap:12px; }
 @media (prefers-reduced-motion:reduce) { .admin-root .admin-dash-chart-skeleton { animation:none; } }
 
-/* C 区两列：漏斗 | 质量 */
-.admin-root .admin-dash-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:12px; margin-top:12px; }
-.admin-root .admin-dash-grid > .admin-dash-panel { margin-top:0; }
-/* 漏斗按内容自然高度；三步行距 12px，不为了对齐质量面板硬撑空白。 */
-.admin-root .admin-dash-grid .admin-dash-funnel { gap:12px; }
+/* C 区两列：漏斗 | 质量。align-items:stretch + 面板 flex 列 + 固定 min-height →
+   卡片高度数据无关：零数据（空态 fill 撑满）与有数据同高，切换不跳动（实测 data 自然高 524px）。 */
+.admin-root .admin-dash-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; gap:12px; margin-top:12px; }
+.admin-root .admin-dash-grid > .admin-dash-panel { margin-top:0; display:flex; flex-direction:column; min-height:528px; }
+/* 漏斗内容纵向分布填满卡高：三步行之间 space-between，不允许 100px+ 空白。 */
+.admin-root .admin-dash-grid .admin-dash-funnel { flex:1; gap:12px; align-content:space-between; }
+.admin-root .admin-dash-grid .admin-dash-empty-state--fill { flex:1; }
 
 /* 漏斗：三段横条 + 每步转化率 + 总转化率 */
 .admin-root .admin-dash-funnel { display:grid; gap:8px; margin:0; padding:0; list-style:none; }
@@ -190,6 +220,8 @@
 .admin-root .admin-dash-funnel-loss[data-tone='warn'] { color:var(--admin-warning); }
 .admin-root .admin-dash-funnel-loss[data-tone='muted'] { color:var(--admin-faint); }
 .admin-root .admin-dash-funnel-conclusion { margin:12px 0 0; padding:8px 12px; border-radius:var(--admin-radius); background:var(--admin-subtle); color:var(--admin-text-secondary, var(--admin-muted)); font-size:12px; line-height:1.6; }
+/* 口径说明（信息填充压轴行）：11px 辅助档，把三条口径讲清，卡内不留空白。 */
+.admin-root .admin-dash-funnel-caliber { margin:8px 0 0; padding-top:8px; border-top:1px solid var(--admin-border); color:var(--admin-faint); font-size:11px; line-height:1.5; overflow-wrap:anywhere; }
 .admin-root .admin-dash-funnel-total { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 8px; margin:8px 0 0; padding-top:8px; border-top:1px solid var(--admin-border); color:var(--admin-muted); font-size:12px; }
 .admin-root .admin-dash-funnel-total b { color:var(--admin-ink); font-size:16px; font-weight:600; font-variant-numeric:tabular-nums; }
 .admin-root .admin-dash-funnel-total small { color:var(--admin-faint); font-size:12px; }
@@ -215,18 +247,21 @@
 .admin-root .admin-dash-todo-item strong { font-size:20px; line-height:1.2; font-weight:600; font-variant-numeric:tabular-nums; }
 .admin-root .admin-dash-todo-item[data-tone='danger'] strong { color:var(--admin-danger); }
 .admin-root .admin-dash-todo-item[data-tone='warning'] strong { color:var(--admin-warning); }
-.admin-root .admin-dash-todo-note { grid-column:1/-1; color:var(--admin-faint); font-size:12px; }
+.admin-root .admin-dash-todo-note { grid-column:1/-1; min-height:18px; color:var(--admin-faint); font-size:12px; }
+.admin-root .admin-dash-todo-note[data-tone='success'] { color:var(--admin-success); }
+.admin-root .admin-dash-todo-note[data-tone='danger'] { color:var(--admin-danger); }
 .admin-root .admin-dash-todo-action { grid-column:2; grid-row:1; color:var(--admin-primary); font-size:12px; white-space:nowrap; }
 
 /* 退出失败 toast（退出免确认改造）：顶部居中一行深色提示，3.2s 自动消失，不阻断操作。 */
 .admin-root .admin-toast { position:fixed; top:16px; left:50%; transform:translateX(-50%); z-index:70; padding:8px 14px; border-radius:var(--admin-radius); background:var(--admin-ink); color:var(--admin-surface); font-size:12px; line-height:1.4; box-shadow:var(--admin-shadow); }
 
 @media (max-width:1279px) { .admin-root .admin-dash-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-@media (max-width:1023px) { .admin-root .admin-dash-grid { grid-template-columns:minmax(0,1fr); } .admin-root .admin-dash-facts { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:1023px) { .admin-root .admin-dash-grid { grid-template-columns:minmax(0,1fr); } .admin-root .admin-dash-grid > .admin-dash-panel { min-height:560px; } .admin-root .admin-dash-facts { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:639px) {
   .admin-root .admin-dash-kpi { min-height:84px; padding:8px 10px; }
   .admin-root .admin-dash-kpi-value { font-size:22px; }
   .admin-root .admin-dash-chart { height:180px; }
+  .admin-root .admin-dash-empty-state--trend { min-height:180px; }
   .admin-root .admin-dash-todo { grid-template-columns:minmax(0,1fr); }
   .admin-root .admin-dash-facts { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }

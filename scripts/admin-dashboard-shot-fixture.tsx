@@ -10,6 +10,8 @@ import DashboardView from '../src/components/admin/dashboard/DashboardView';
 const params = new URLSearchParams(window.location.search);
 const range = params.get('range') === '30' ? 30 : 7;
 const tip = params.get('tip');
+/** 零数据模式（?empty=1）：真实组件 + 全零造数，验证统一空态/零 KPI，不伪造图表。 */
+const empty = params.get('empty') === '1';
 
 const DAY = 86_400_000;
 const TODAY = Date.UTC(2025, 10, 11);
@@ -110,9 +112,39 @@ const analytics = {
   },
 };
 
+/** 零数据模式：全零 series/funnel/quality + 全零 KPI。趋势/漏斗/质量走统一空态，不渲染图表。 */
+if (empty) {
+  const emptySeries = Array.from({ length: range }, (_value, index) => ({
+    date: new Date(TODAY - (range - 1 - index) * DAY).toISOString().slice(0, 10),
+    newUsers: 0, activeUsersProxy: 0, works: 0, posts: 0, completions: 0, errors: 0, requests: 0, errorRatePct: null, avgDurationMs: null,
+  }));
+  Object.assign(analytics, {
+    kpis: {
+      todayNewCreators: 0, todayNewCreatorsPrevSameTime: 0, todayNewCreatorsDeltaPct: null,
+      publishConversion: { numerator: 0, denominator: 0, rate: null },
+      pendingTotal: 0, pendingBreakdown: { reviews: 0, reports: 0, reportsReviewing: 0 },
+      errorRate24hProxy: { errors: 0, requests: 0, rate: null },
+    },
+    series: emptySeries,
+    comparison: {
+      from: emptySeries[0]!.date, to: emptySeries[emptySeries.length - 1]!.date,
+      previousFrom: emptySeries[0]!.date, previousTo: emptySeries[emptySeries.length - 1]!.date,
+      current: { newUsers: 0, activeUsersProxy: 0, works: 0, completions: 0, posts: 0, errors: 0, requests: 0 },
+      previous: { newUsers: 0, activeUsersProxy: 0, works: 0, completions: 0, posts: 0, errors: 0, requests: 0 },
+      deltaPct: { newUsers: 0, activeUsersProxy: 0, works: 0, completions: 0, posts: 0, errors: 0, requests: 0 },
+    },
+    funnel: { works: 0, completions: 0, posts: 0, stepRate: { toCompletion: null, toPublish: null }, overallRate: null, completionsAreEvents: true },
+    quality: { errorRateProxy: null, errors: 0, requests: 0, avgDurationMs: null, maxDurationMs: null, durationSamples: 0, errorCodesTop5: [], unresolvedErrors: 0 },
+  });
+}
+
 const data = {
-  overview: { totalUsers: 12846, newUsers30Days: 512, activeVipUsers: 318, works: 40218, communityPosts: 3120, redeemedCodes: 902, recentErrors: 8 },
-  todo: { pendingReviews: 3, pendingReports: 2, lowStockCodes: false, availableCodes: 42, lowStockThreshold: 50 },
+  overview: empty
+    ? { totalUsers: 0, newUsers30Days: 0, activeVipUsers: 0, works: 0, communityPosts: 0, redeemedCodes: 0, recentErrors: 0 }
+    : { totalUsers: 12846, newUsers30Days: 512, activeVipUsers: 318, works: 40218, communityPosts: 3120, redeemedCodes: 902, recentErrors: 8 },
+  todo: empty
+    ? { pendingReviews: 0, pendingReports: 0, lowStockCodes: false, availableCodes: 0, lowStockThreshold: 50 }
+    : { pendingReviews: 3, pendingReports: 2, lowStockCodes: false, availableCodes: 42, lowStockThreshold: 50 },
   analytics,
   meta: { requests: 6, generatedAt: Date.UTC(2025, 10, 11, 6, 30), range },
   warnings: [],

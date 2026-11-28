@@ -3,11 +3,14 @@
  *
  * 折线：新增用户 · 互动活跃用户（代理）｜ 柱：图纸创建。
  * 口径声明（PRD §2 强制显示，不允许静默）：UTC 0 点切分 + 活跃用户为代理口径。
+ * 空态（视觉精修批次 2）：统一空态组件，不再是一行 24px 灰条；仍不渲染空坐标系、不伪造数据。
  */
 
 import React, { Suspense, useMemo } from 'react';
+import { Activity } from 'lucide-react';
 import type { DashboardAnalytics, DashboardRange } from '../adminDashboardModel';
 import { dashboardChartRows, formatCount, trendIsEmpty } from '../adminDashboardModel';
+import { DashboardEmptyState } from './DashboardEmptyState';
 import { useAdminChartColors } from './useAdminChartColors';
 
 const LazyTrendChart = React.lazy(() => import('./AdminDashboardCharts').then(module => ({ default: module.DashboardTrendChart })));
@@ -31,12 +34,14 @@ export function DashboardTrendSection({ analytics, range, loading }: {
   return <section className="admin-dash-panel admin-dash-panel--trend" aria-labelledby="admin-dash-trend-title" data-dashboard-trend>
     <div className="admin-dash-panel-head">
       <div>
-        <h2 id="admin-dash-trend-title">{range} 天趋势</h2>
+        <h2 id="admin-dash-trend-title"><i className="admin-dash-dot" data-tone="series-1" aria-hidden="true" />{range} 天趋势</h2>
         <p className="admin-dash-scope">UTC 0 点切分 · 互动活跃用户为代理口径（图纸 ∪ 发帖 ∪ 点赞 ∪ 收藏去重）</p>
       </div>
     </div>
     {empty
-      ? <p className="admin-dash-empty" data-dashboard-trend-empty>近 {range} 天无新增</p>
+      ? <DashboardEmptyState icon={Activity} tone="primary" scope="trend" className="admin-dash-empty-state--trend"
+        title={`近 ${range} 天还没有数据`}
+        description="用户产生注册、创建或发布后，这里会出现趋势图" />
       : <div className="admin-dash-chart" data-dashboard-chart="trend" aria-busy={loading || undefined}>
         <Suspense fallback={<ChartSkeleton height={220} />}>
           <LazyTrendChart rows={rows} colors={colors} />

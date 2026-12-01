@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { DashboardAnalytics } from '../adminDashboardModel';
 import { parseDashboardAnalytics } from '../adminDashboardModel';
 import { DashboardKpiCards } from './DashboardKpiCards';
+import { DashboardEngagement } from './DashboardEngagement';
 import { DashboardFunnel } from './DashboardFunnel';
 import { DashboardQuality } from './DashboardQuality';
 import { DashboardTodoBar } from './DashboardTodoBar';
@@ -50,6 +51,17 @@ function analytics(overrides: Record<string, unknown> = {}): DashboardAnalytics 
     quality: {
       errorRateProxy: 8 / 648, errors: 8, requests: 640, avgDurationMs: 142, maxDurationMs: 980, durationSamples: 640,
       errorCodesTop5: [{ code: 'HTTP_500', count: 5 }, { code: 'OTHER', count: 3 }], unresolvedErrors: 3,
+    },
+    engagement: {
+      activeSource: 'telemetry',
+      dau: { today: 41, prevSameTime: 33, deltaPct: 24.24 },
+      wau: 128,
+      stickiness: 0.3203,
+      sinceDay: '2025-10-25',
+      retention: [
+        { cohortDate: '2025-11-02', cohortSize: 9, retainedIn7d: 4, rate: 0.4444, observing: false },
+        { cohortDate: '2025-11-10', cohortSize: 5, retainedIn7d: null, rate: null, observing: true },
+      ],
     },
     ...overrides,
   };
@@ -314,5 +326,102 @@ describe('visual polish batch 2 (shared empty state + equal-height C grid)', () 
     expect(css).toContain('--admin-teal-soft:#f0fdfa');
     const svg = css.match(/\.admin-root \.admin-dash-kpi-icon svg \{[^}]*\}/)?.[0] ?? '';
     expect(svg).toContain('width:24px');
+  });
+});
+
+describe('engagement (E 区, P2)', () => {
+  const engagementOf = (analyticsParsed: DashboardAnalytics | null) => analyticsParsed?.engagement ?? null;
+
+  it('renders the three cards with values, prev-same-time delta and stickiness percent', () => {
+    const parsed = analytics();
+    const html = render(React.createElement(DashboardEngagement, { engagement: engagementOf(parsed) }));
+    expect(html).toContain('data-dashboard-engagement');
+    expect(html).toContain('活跃用户（今日 DAU）');
+    expect(html).toContain('data-engagement-value="dau">41<');
+    expect(html).toContain('昨日同刻 33');
+    expect(html).toContain('▲ +24.2%');
+    expect(html).toContain('data-engagement-value="wau">128<');
+    expect(html).toContain('滚动 7 天（含当日）去重');
+    expect(html).toContain('data-engagement-value="stickiness">32.0%<');
+    // 口径副注（三态写死）+ sinceDay 副注。
+    expect(html).toContain('data-engagement-caliber');
+    expect(html).toContain('含遥测行为');
+    expect(html).toContain('data-engagement-since');
+    expect(html).toContain('真活跃自 2025-10-25 起，此前无法回补');
+    expect(html).toContain('data-engagement-source="telemetry"');
+    // 有可画留存点 → 图表槽位挂载（SSR 出骨架，recharts 在懒加载 chunk）。
+    expect(html).toContain('data-dashboard-chart="retention"');
+    // 观察中的 cohort 不进数值，给一行灰字说明。
+    expect(html).toContain('data-engagement-observing');
+    expect(html).toContain('观察中：11-10');
+    expect(html).not.toContain('44.44%'); // 数值只在 tooltip/曲线里，卡面不重复
+    expect(html).not.toContain('NaN');
+  });
+
+  it('switches the caliber note across the three activeSource tones', () => {
+    for (const [source, label] of [['telemetry', '含遥测行为'], ['proxy', '代理口径（遥测未覆盖）'], [null, '口径未知']] as const) {
+      const parsed = analytics({ engagement: { activeSource: source, dau: { today: 1, prevSameTime: 1, deltaPct: null }, wau: 2, stickiness: 0.5, sinceDay: '2025-10-25', retention: [] } });
+      const html = render(React.createElement(DashboardEngagement, { engagement: engagementOf(parsed) }));
+      expect(html).toContain(label);
+      expect(html).toContain(`data-engagement-source="${source ?? 'none'}"`);
+    }
+  });
+
+  it('collapses to the retention cold-start empty state when every cohort is still observing', () => {
+    const parsed = analytics({
+      engagement: {
+        activeSource: 'telemetry',
+        dau: { today: 3, prevSameTime: 0, deltaPct: null }, wau: 3, stickiness: 1, sinceDay: '2025-11-04',
+        retention: [{ cohortDate: '2025-11-10', cohortSize: 5, retainedIn7d: null, rate: null, observing: true }],
+      },
+    });
+    const html = render(React.createElement(DashboardEngagement, { engagement: engagementOf(parsed) }));
+    expect(html).toContain('data-empty-scope="engagement-retention"');
+    expect(html).toContain('留存数据自 2025-11-04 起累计');
+    expect(html).toContain('不足 7 天观察窗的注册日显示「观察中」');
+    expect(html).not.toContain('data-dashboard-chart="retention"');
+    // 三卡照常显示，绝不因冷启动丢卡。
+    expect(html).toContain('data-engagement-value="dau">3<');
+  });
+
+  it('shows the section empty state when the engagement block is missing (old worker)', () => {
+    const html = render(React.createElement(DashboardEngagement, { engagement: null }));
+    expect(html).toContain('data-empty-scope="engagement"');
+    expect(html).toContain('服务端未返回活跃数据');
+    expect(html).toContain('Worker 可能是旧版本');
+    expect(html).not.toContain('data-engagement-value');
+    expect(html).not.toContain('NaN');
+  });
+
+  it('shows the 0023 empty state when sinceDay is null (migration not applied)', () => {
+    const parsed = analytics({
+      engagement: { activeSource: null, dau: { today: 0, prevSameTime: 0, deltaPct: null }, wau: 0, stickiness: null, sinceDay: null, retention: [] },
+    });
+    const html = render(React.createElement(DashboardEngagement, { engagement: engagementOf(parsed) }));
+    expect(html).toContain('data-empty-scope="engagement"');
+    expect(html).toContain('埋点身份尚未生效');
+    expect(html).toContain('0023 迁移未执行');
+    // 后端 warnings 已透出，前端不重复造一行 warning。
+    expect(html).not.toContain('data-dashboard-warning');
+  });
+
+  it('keeps E 区 height data-independent plumbing in admin.css (anchored panel + fixed chart/empty heights)', () => {
+    const panel = css.match(/\.admin-root \.admin-dash-engagement \{[^}]*\}/)?.[0] ?? '';
+    expect(panel).toContain('min-height:452px');
+    expect(panel).toContain('flex-direction:column');
+    const chart = css.match(/\.admin-root \.admin-dash-chart--retention \{[^}]*\}/)?.[0] ?? '';
+    expect(chart).toContain('height:240px');
+    const empty = css.match(/\.admin-root \.admin-dash-empty-state--engagement \{[^}]*\}/)?.[0] ?? '';
+    expect(empty).toContain('min-height:240px');
+    const mobile = css.match(/@media \(max-width:639px\) \{[\s\S]*?\n\}/)?.[0] ?? '';
+    expect(mobile).toContain('.admin-root .admin-dash-engagement { min-height:640px; }');
+    expect(mobile).toContain('.admin-root .admin-dash-engagement-cards { grid-template-columns:minmax(0,1fr); }');
+    expect(mobile).toContain('.admin-root .admin-dash-chart--retention { height:200px; }');
+    expect(mobile).toContain('.admin-root .admin-dash-empty-state--engagement { min-height:200px; }');
+  });
+
+  it('renders the section color dot from the series-4 token', () => {
+    const html = render(React.createElement(DashboardEngagement, { engagement: engagementOf(analytics()) }));
+    expect(html).toContain(`<i class="admin-dash-dot" data-tone="series-4" aria-hidden="true"></i>活跃与留存`);
   });
 });

@@ -12,6 +12,8 @@ const range = params.get('range') === '30' ? 30 : 7;
 const tip = params.get('tip');
 /** 零数据模式（?empty=1）：真实组件 + 全零造数，验证统一空态/零 KPI，不伪造图表。 */
 const empty = params.get('empty') === '1';
+/** 冷启动模式（?cold=1）：sinceDay 已生效但留存 cohort 全部观察中（E 区冷启动）。 */
+const cold = params.get('cold') === '1';
 
 const DAY = 86_400_000;
 const TODAY = Date.UTC(2025, 10, 11);
@@ -70,7 +72,7 @@ const posts = sum('posts');
 const errors = sum('errors');
 const requests = series.length * 620;
 
-const analytics = {
+const analytics: Record<string, unknown> & { engagement?: unknown } = {
   range,
   todayStartUtc: '2025-11-11T00:00:00.000Z',
   kpis: {
@@ -112,6 +114,51 @@ const analytics = {
   },
 };
 
+/** E 区（P2）留存造数：30 个完整 UTC 注册日，末 6 天观察中（观察窗未走完）。 */
+function buildEngagement(coldStart: boolean) {
+  const sinceDay = '2025-10-25';
+  const retentionDays = 30;
+  const retention = Array.from({ length: retentionDays }, (_value, index) => {
+    const dayIndex = retentionDays - 1 - index; // 0 = 昨天
+    const cohortDate = new Date(TODAY - (dayIndex + 1) * DAY).toISOString().slice(0, 10);
+    // 观察窗 [D+1, D+8)：注册后 7 天内 → observing=true（后端语义一致）。
+    const observing = coldStart || dayIndex < 7;
+    const cohortSize = 6 + (index % 5) * 3;
+    const rate = 0.2 + ((index * 7) % 10) / 25; // 20% ~ 56%，波形可复现
+    const retainedIn7d = Math.max(1, Math.round(cohortSize * rate));
+    return {
+      cohortDate,
+      cohortSize,
+      retainedIn7d: observing ? null : retainedIn7d,
+      rate: observing ? null : Math.round((retainedIn7d / cohortSize) * 10_000) / 10_000,
+      observing,
+    };
+  });
+  return {
+    activeSource: 'telemetry',
+    dau: { today: 41, prevSameTime: 33, deltaPct: 24.24 },
+    wau: 128,
+    stickiness: 0.3203,
+    sinceDay,
+    retention,
+  };
+}
+
+const coldEngagement = {
+  activeSource: 'telemetry',
+  dau: { today: 0, prevSameTime: 0, deltaPct: null },
+  wau: 0,
+  stickiness: null,
+  sinceDay: '2025-11-04',
+  retention: Array.from({ length: 7 }, (_value, index) => ({
+    cohortDate: new Date(TODAY - (index + 1) * DAY).toISOString().slice(0, 10),
+    cohortSize: 4 + (index % 3),
+    retainedIn7d: null,
+    rate: null,
+    observing: true,
+  })),
+};
+
 /** 零数据模式：全零 series/funnel/quality + 全零 KPI。趋势/漏斗/质量走统一空态，不渲染图表。 */
 if (empty) {
   const emptySeries = Array.from({ length: range }, (_value, index) => ({
@@ -137,6 +184,11 @@ if (empty) {
     quality: { errorRateProxy: null, errors: 0, requests: 0, avgDurationMs: null, maxDurationMs: null, durationSamples: 0, errorCodesTop5: [], unresolvedErrors: 0 },
   });
 }
+
+// E 区造数接线：有数据 / 冷启动（cold=1，全观察中）/ 零数据模式（sinceDay 存在但无活跃）。
+analytics.engagement = empty
+  ? { activeSource: null, dau: { today: 0, prevSameTime: 0, deltaPct: null }, wau: 0, stickiness: null, sinceDay: null, retention: [] }
+  : cold ? coldEngagement : buildEngagement(false);
 
 const data = {
   overview: empty
@@ -188,6 +240,24 @@ if (tip) {
   let attempts = 0;
   const tick = () => {
     const canvas = document.querySelector<HTMLElement>('.admin-chart-canvas');
+    if (!canvas) {
+      if (attempts++ < 120) setTimeout(tick, 100);
+      return;
+    }
+    canvas.focus();
+    for (let index = 0; index <= targetIndex; index += 1) {
+      canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    }
+  };
+  setTimeout(tick, 200);
+}
+
+/** E 区留存曲线 tooltip 截图（?engtip=N）：键盘定位到第 N 个 cohort 点。 */
+if (params.get('engtip') !== null) {
+  const targetIndex = Number(params.get('engtip') ?? '0');
+  let attempts = 0;
+  const tick = () => {
+    const canvas = document.querySelector<HTMLElement>('[data-dashboard-chart="retention"] .admin-chart-canvas');
     if (!canvas) {
       if (attempts++ < 120) setTimeout(tick, 100);
       return;

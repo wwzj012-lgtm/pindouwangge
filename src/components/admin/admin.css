@@ -237,6 +237,20 @@
 .admin-root .admin-dash-code-list li:last-child { border-bottom:0; }
 .admin-root .admin-dash-code-list li b { color:var(--admin-ink); font-weight:600; font-variant-numeric:tabular-nums; }
 
+/* ===== E 区：活跃与留存（P2，真口径） =====
+   高度数据无关：三小卡行高固定（min-height:92 与 A 卡同源）+ 曲线/空态固定 240px
+   （移动 200px）+ 整卡 min-height 锚定，零数据 vs 有数据 boundingRect Δ≤2px。 */
+.admin-root .admin-dash-engagement { display:flex; flex-direction:column; gap:8px; margin-top:12px; min-height:452px; }
+.admin-root .admin-dash-engagement-cards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.admin-root .admin-dash-chart--retention { height:240px; }
+/* 曲线区空态与真实图表同高（240/200）：E 区冷启动态与有数据态同高。 */
+.admin-root .admin-dash-empty-state--engagement { min-height:240px; }
+.admin-root .admin-dash-engagement [data-engagement-since] { margin-top:auto; padding-top:0; color:var(--admin-faint); }
+/* 观察中说明固定占位槽：无观察日时空内容也占一行，E 区高度不随观察日数量跳动。 */
+.admin-root .admin-dash-observing-slot { min-height:18px; margin:0; }
+.admin-root .admin-dash-engagement[data-engagement-source='proxy'] .admin-dash-kpi-value,
+.admin-root .admin-dash-engagement[data-engagement-source='none'] .admin-dash-kpi-value { color:var(--admin-ink); }
+
 /* D 区：待办三项（可点击下钻） */
 .admin-root .admin-dash-panel--todo { margin-top:12px; }
 .admin-root .admin-dash-todo { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
@@ -264,6 +278,11 @@
   .admin-root .admin-dash-empty-state--trend { min-height:180px; }
   .admin-root .admin-dash-todo { grid-template-columns:minmax(0,1fr); }
   .admin-root .admin-dash-facts { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  /* E 区（P2）：390 下三小卡竖排、无横向滚动；高度锚点随图高降为 200。 */
+  .admin-root .admin-dash-engagement { min-height:640px; }
+  .admin-root .admin-dash-engagement-cards { grid-template-columns:minmax(0,1fr); }
+  .admin-root .admin-dash-chart--retention { height:200px; }
+  .admin-root .admin-dash-empty-state--engagement { min-height:200px; }
 }
 
 /* ===== 警告条降级：页脚 footnote 灰字 + 展开箭头（无整宽橙条） ===== */

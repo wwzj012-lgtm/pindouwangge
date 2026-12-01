@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   axisTicks, conversionIsIncomparable, conversionLabel, dashboardChartRows, deltaTone, formatCount,
   formatDeltaPercent, formatDurationMs, formatRatePercent, parseDashboardAnalytics, parseDashboardRange,
-  formatPercentValue, funnelConclusion, funnelLosses, parseDashboardTodo, qualityIsEmpty, todoDrillQuery,
-  trendIsEmpty, trendTooltipDate, trendTooltipValue, type DashboardSeriesPoint,
+  formatPercentValue, funnelConclusion, funnelLosses, parseDashboardEngagement, parseDashboardTodo,
+  qualityIsEmpty, todoDrillQuery, trendIsEmpty, trendTooltipDate, trendTooltipValue, type DashboardSeriesPoint,
+  engagementRetentionRows, engagementSourceLabel, formatStickiness, retentionIsEmpty,
 } from './adminDashboardModel';
 
 /** 一份结构完整的最小 analytics（造数基准；各用例只改自己要断言的字段）。 */
@@ -314,5 +315,113 @@ describe('funnel losses and conclusion (fills the card with information)', () =>
     expect(mixed).toContain('主要流失在「完成 → 发布」');
     expect(mixed).toContain('流失 1 个');
     expect(funnelLosses({ works: 1, completions: 3, posts: 2, stepRate: { toCompletion: 3, toPublish: 2 / 3 }, overallRate: 2, completionsAreEvents: true })[0]!.incomparable).toBe(true);
+  });
+});
+
+// --------------------------------------------------- engagement（P2，E 区）
+
+/** 一份结构完整的最小 engagement（造数基准；各用例只改自己要断言的字段）。 */
+function engagementFixture(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    activeSource: 'telemetry',
+    dau: { today: 41, prevSameTime: 33, deltaPct: 24.24 },
+    wau: 128,
+    stickiness: 0.3203,
+    sinceDay: '2025-10-25',
+    retention: [
+      { cohortDate: '2025-11-02', cohortSize: 9, retainedIn7d: 4, rate: 0.4444, observing: false },
+      { cohortDate: '2025-11-10', cohortSize: 5, retainedIn7d: null, rate: null, observing: true },
+    ],
+    ...overrides,
+  };
+}
+
+describe('engagement parsing (P2)', () => {
+  it('accepts a complete engagement section and forces observing points to null', () => {
+    const parsed = parseDashboardEngagement(engagementFixture())!;
+    expect(parsed).not.toBeNull();
+    expect(parsed.activeSource).toBe('telemetry');
+    expect(parsed.dau).toEqual({ today: 41, prevSameTime: 33, deltaPct: 24.24 });
+    expect(parsed.wau).toBe(128);
+    expect(parsed.stickiness).toBe(0.3203);
+    expect(parsed.sinceDay).toBe('2025-10-25');
+    expect(parsed.retention).toHaveLength(2);
+    // 观察中：分子/分母强制 null（即使后端误传数值也不画）。
+    expect(parsed.retention[0]).toEqual({ cohortDate: '2025-11-02', cohortSize: 9, retainedIn7d: 4, rate: 0.4444, observing: false });
+    expect(parsed.retention[1]).toEqual({ cohortDate: '2025-11-10', cohortSize: 5, retainedIn7d: null, rate: null, observing: true });
+  });
+
+  it('returns null for missing/malformed sections and missing required fields', () => {
+    for (const raw of [null, undefined, 'x', 42, []]) {
+      expect(parseDashboardEngagement(raw)).toBeNull();
+    }
+    // dau / wau 任一必需字段缺失 → 整段 null（E 区整块空态）。
+    expect(parseDashboardEngagement(engagementFixture({ dau: undefined }))).toBeNull();
+    expect(parseDashboardEngagement(engagementFixture({ wau: '128' }))).toBeNull();
+    expect(parseDashboardEngagement(engagementFixture({ dau: { today: 1 } }))).toBeNull();
+  });
+
+  it('coerces an unknown activeSource to null and keeps sinceDay strict', () => {
+    expect(parseDashboardEngagement(engagementFixture({ activeSource: 'hacked' }))!.activeSource).toBeNull();
+    expect(parseDashboardEngagement(engagementFixture({ activeSource: 'proxy' }))!.activeSource).toBe('proxy');
+    expect(parseDashboardEngagement(engagementFixture({ sinceDay: '2025-13-01' }))!.sinceDay).toBeNull();
+    expect(parseDashboardEngagement(engagementFixture({ sinceDay: 42 }))!.sinceDay).toBeNull();
+    expect(parseDashboardEngagement(engagementFixture({ sinceDay: undefined }))!.sinceDay).toBeNull();
+  });
+
+  it('drops invalid retention points instead of inventing zeros', () => {
+    const parsed = parseDashboardEngagement(engagementFixture({
+      retention: [
+        { cohortDate: '2025-13-45', cohortSize: 3, rate: 0.5, observing: false }, // 非法日期 → 丢
+        { cohortDate: '2025-11-01', rate: 0.5, observing: false },               // 缺 cohortSize → 丢
+        { cohortDate: '2025-11-03', cohortSize: 7, retainedIn7d: 2, rate: null, observing: false }, // 合法
+      ],
+    }))!;
+    expect(parsed.retention).toHaveLength(1);
+    expect(parsed.retention[0]!.cohortDate).toBe('2025-11-03');
+  });
+
+  it('parses as an optional block inside parseDashboardAnalytics (old workers keep working)', () => {
+    expect(parseDashboardAnalytics(analyticsFixture())!.engagement).toBeUndefined();
+    const withEngagement = parseDashboardAnalytics(analyticsFixture({ engagement: engagementFixture() }))!;
+    expect(withEngagement.engagement!.wau).toBe(128);
+    // engagement 段坏掉不影响 analytics 其它段（加法契约）。
+    const broken = parseDashboardAnalytics(analyticsFixture({ engagement: { wau: 'x' } }))!;
+    expect(broken.kpis.pendingTotal).toBe(5);
+    expect(broken.engagement).toBeUndefined();
+  });
+});
+
+describe('engagement formatting (P2)', () => {
+  it('formats stickiness as a percent and keeps null as — (wau=0 semantics)', () => {
+    expect(formatStickiness(0.3203)).toBe('32.0%');
+    expect(formatStickiness(0)).toBe('0.0%'); // dau=0 且 wau>0 是合法 0，不是 —
+    expect(formatStickiness(null)).toBe('—');
+    expect(formatStickiness(undefined)).toBe('—');
+    expect(formatStickiness(Number.NaN)).toBe('—');
+  });
+
+  it('labels the three activeSource tones verbatim', () => {
+    expect(engagementSourceLabel('telemetry')).toBe('含遥测行为');
+    expect(engagementSourceLabel('proxy')).toBe('代理口径（遥测未覆盖）');
+    expect(engagementSourceLabel(null)).toBe('口径未知');
+    expect(engagementSourceLabel(undefined)).toBe('口径未知');
+  });
+
+  it('builds retention chart rows: observing stays null (line breaks, never fakes)', () => {
+    const parsed = parseDashboardEngagement(engagementFixture())!;
+    const rows = engagementRetentionRows(parsed.retention);
+    expect(rows).toEqual([
+      { date: '2025-11-02', label: '11-02', title: '11月2日', ratePct: 44.44, observing: false, cohortSize: 9, retainedIn7d: 4 },
+      { date: '2025-11-10', label: '11-10', title: '11月10日', ratePct: null, observing: true, cohortSize: 5, retainedIn7d: null },
+    ]);
+  });
+
+  it('treats empty / all-observing retention as chart-empty (cold start)', () => {
+    expect(retentionIsEmpty([])).toBe(true);
+    expect(retentionIsEmpty(engagementRetentionRows(parseDashboardEngagement(engagementFixture({
+      retention: [{ cohortDate: '2025-11-10', cohortSize: 5, retainedIn7d: null, rate: null, observing: true }],
+    }))!.retention))).toBe(true);
+    expect(retentionIsEmpty(engagementRetentionRows(parseDashboardEngagement(engagementFixture())!.retention))).toBe(false);
   });
 });

@@ -145,6 +145,46 @@ try {
   }
   await wide.context.close();
 
+  // ===== E 区（P2 活跃与留存）：有数据 1440 / 冷启动 1440 / 390 / 留存 tooltip =====
+  const engShots = [
+    { name: '.tmp-dau-desktop-1440.png', width: 1440, height: 1600, query: '?range=7' },
+    { name: '.tmp-dau-cold-1440.png', width: 1440, height: 1600, query: '?range=7&cold=1' },
+    { name: '.tmp-dau-mobile-390.png', width: 390, height: 2400, query: '?range=7' },
+  ];
+  for (const shot of engShots) {
+    const { context, page, errors: shotErrors } = await open(shot.width, shot.height, shot.query);
+    const eng = page.locator('[data-dashboard-engagement]').first();
+    await eng.scrollIntoViewIfNeeded();
+    await eng.screenshot({ path: resolve(outDir, shot.name) });
+    evidence[shot.name] = { width: shot.width, height: shot.height, query: shot.query, errors: shotErrors };
+    if (shotErrors.length) throw new Error('browser errors in ' + shot.name + ': ' + shotErrors.join('; '));
+    // 390 无横向滚动（E 区竖排硬约束）。
+    if (shot.width === 390) {
+      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      if (scrollWidth > 391) throw new Error('horizontal scroll at 390: scrollWidth=' + scrollWidth);
+    }
+    await context.close();
+    console.log('shot', shot.name, shot.width + 'x' + shot.height);
+  }
+
+  // 留存曲线 tooltip：键盘定位（engtip fixture 路径），断言不溢出卡 + 观察中文案。
+  const engTip = await open(1440, 1600, '?range=7&engtip=10');
+  const engCanvas = engTip.page.locator('[data-dashboard-chart="retention"] .admin-chart-canvas').first();
+  await engCanvas.scrollIntoViewIfNeeded();
+  await engTip.page.waitForSelector('[data-dashboard-chart="retention"] [data-dash-tooltip]', { timeout: 15000 });
+  const engTipInfo = await engTip.page.evaluate(() => {
+    const tip = document.querySelector('[data-dashboard-chart="retention"] [data-dash-tooltip]');
+    const rect = tip.getBoundingClientRect();
+    const card = tip.closest('.admin-dash-panel').getBoundingClientRect();
+    return { text: (tip.textContent ?? '').trim(), insideCard: rect.left >= card.left - 1 && rect.right <= card.right + 1 && rect.top >= card.top - 1 && rect.bottom <= card.bottom + 1, pointerEvents: getComputedStyle(tip).pointerEvents };
+  });
+  if (!engTipInfo.insideCard) throw new Error('retention tooltip overflows its card: ' + JSON.stringify(engTipInfo));
+  if (engTipInfo.pointerEvents !== 'none') throw new Error('retention tooltip must not intercept the pointer');
+  await engTip.page.locator('[data-dashboard-engagement]').first().screenshot({ path: resolve(outDir, '.tmp-dau-retention-tooltip.png') });
+  evidence['.tmp-dau-retention-tooltip.png'] = engTipInfo;
+  console.log('shot retention tooltip ->', engTipInfo.text.replace(/\s+/g, ' '));
+  await engTip.context.close();
+
   evidence.tooltips = tipEvidence;
   evidence.peakDate = geometry.peakDate;
   evidence.bars = geometry.bars.length;

@@ -14,7 +14,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { Bar, CartesianGrid, ComposedChart, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import type { DashboardChartRow } from '../adminDashboardModel';
+import type { DashboardChartRow, RetentionChartRow } from '../adminDashboardModel';
 import { axisTicks, formatCount, formatDurationMs, formatPercentValue } from '../adminDashboardModel';
 import { placeChartTooltip } from './tooltipPosition';
 import type { resolveChartColors } from './useAdminChartColors';
@@ -273,6 +273,101 @@ export function DashboardQualityChart({ rows, colors }: { rows: DashboardChartRo
           <b>{formatDurationMs(activeRow.avgDurationMs)}</b></span>}
         {/* 每日错误数不再单独成线：放进副行，避免第三条同构图。 */}
         <span className="admin-dash-tip-sub" data-tip-sub>错误 {formatCount(activeRow.errors)} 次 / 请求 {formatCount(activeRow.requests)} 次</span>
+      </div>}
+    </div>
+  </div>;
+}
+
+/* ===== E 区留存曲线（P2，仍在唯一 recharts chunk 内，不新增依赖） =====
+   Y 轴固定 0–100% 整数刻度（留存率是百分比语义，不随数据缩放）；
+   observing / rate=null 的 cohort 一律断线（connectNulls=false），
+   绝不把「观察中」画成某个百分比（PRD §3 冷启动不造假）。 */
+const RETENTION_TIP_WIDTH = 190;
+const RETENTION_TIP_HEIGHT = 92;
+
+const RETENTION_GUTTER = { left: 42, right: 16, top: 8, bottom: 24 };
+
+/** 留存率 Y 轴：固定 0/25/50/75/100 五档整数刻度。 */
+const RETENTION_TICKS = [0, 25, 50, 75, 100];
+
+export function DashboardRetentionChart({ rows, colors }: { rows: RetentionChartRow[]; colors: ChartColors }) {
+  const { hover, setHover, keyboardIndex, onKeyDown } = useHoverKeyboard(rows.length);
+  const [box, setBox] = useState({ width: 0, height: 0 });
+
+  const active: HoverState | null = keyboardIndex !== null
+    ? (() => {
+      const usable = Math.max(1, box.width - RETENTION_GUTTER.left - RETENTION_GUTTER.right);
+      const x = RETENTION_GUTTER.left + (rows.length <= 1 ? usable / 2 : (keyboardIndex / (rows.length - 1)) * usable);
+      const plotHeight = Math.max(1, box.height - RETENTION_GUTTER.top - RETENTION_GUTTER.bottom);
+      const value = rows[keyboardIndex]?.ratePct ?? 0;
+      return { index: keyboardIndex, x, y: Math.max(0, box.height - RETENTION_GUTTER.bottom - (value / 100) * plotHeight) };
+    })()
+    : hover;
+  const activeRow = active ? rows[active.index] : undefined;
+  const tip = active && activeRow
+    ? placeChartTooltip({
+      pointX: active.x,
+      pointY: active.y,
+      boxWidth: box.width,
+      boxHeight: box.height,
+      gutter: RETENTION_GUTTER,
+      tipWidth: RETENTION_TIP_WIDTH,
+      tipHeight: RETENTION_TIP_HEIGHT,
+      gap: 12,
+    })
+    : null;
+
+  return <div className="admin-chart-frame">
+    <div className="admin-chart-legend" role="group" aria-label="图例">
+      <span className="admin-chart-axis-unit" aria-hidden="true">Y 轴 7 日留存率 %</span>
+      <span className="admin-chart-legend-item" data-series="retention">
+        <i aria-hidden="true" style={{ background: colors.series[4] }} />7 日留存率
+      </span>
+    </div>
+    <div className="admin-chart-canvas" tabIndex={0} role="img"
+      aria-label={'7 日留存曲线：' + rows.map(row =>
+        row.title + ' '
+        + (row.ratePct === null ? '观察中（注册未满 7 天）' : '留存率 ' + formatPercentValue(row.ratePct) + '（注册 ' + row.cohortSize + ' 人，留存 ' + (row.retainedIn7d ?? 0) + ' 人）')
+      ).join('；')}
+      onKeyDown={onKeyDown} onBlur={() => { setHover(null); }}>
+      <ResponsiveContainer width="100%" height="100%"
+        onResize={(width: number, height: number) => setBox({ width, height })}>
+        <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
+          onMouseMove={(state: unknown) => {
+            const next = state as { isTooltipActive?: boolean; activeTooltipIndex?: number; activeCoordinate?: { x: number; y: number } };
+            if (!next?.isTooltipActive || next.activeTooltipIndex === undefined || !next.activeCoordinate) { setHover(null); return; }
+            setHover({ index: next.activeTooltipIndex, x: next.activeCoordinate.x, y: next.activeCoordinate.y });
+          }}
+          onMouseLeave={() => setHover(null)}>
+          <CartesianGrid stroke={colors.grid} strokeDasharray="3 4" vertical={false} />
+          <Tooltip content={() => null} cursor={{ stroke: colors.axis, strokeDasharray: '3 3' }} />
+          <XAxis dataKey="label" tick={{ fill: colors.axis, fontSize: 12 }} tickLine={false} axisLine={{ stroke: colors.grid }}
+            interval={rows.length > 10 ? 4 : 0} minTickGap={8} />
+          <YAxis width={42} domain={[0, 100]} ticks={RETENTION_TICKS} allowDecimals={false}
+            tick={{ fill: colors.axis, fontSize: 12 }} tickLine={false} axisLine={false}
+            tickFormatter={(value: number) => String(value) + '%'} />
+          {/* connectNulls=false：观察中（null）点自然断线，两端不连线造假。 */}
+          <Line type="monotone" dataKey="ratePct" name="7 日留存率" connectNulls={false}
+            stroke={colors.series[4]} strokeWidth={2} dot={{ r: 2, fill: colors.series[4], strokeWidth: 0 }}
+            activeDot={{ r: 3 }} isAnimationActive={false} />
+        </LineChart>
+      </ResponsiveContainer>
+      {activeRow && tip && <div className="admin-dash-tip" data-dash-tooltip data-placement={tip.placement}
+        style={{ transform: 'translate(' + Math.round(tip.x) + 'px,' + Math.round(tip.y) + 'px)', width: RETENTION_TIP_WIDTH + 'px' }}>
+        <span className="admin-dash-tip-date">{activeRow.title}</span>
+        {activeRow.ratePct === null
+          ? <span className="admin-dash-tip-row" data-retention-tip="observing">
+            <i aria-hidden="true" style={{ background: colors.axis }} />7 日留存<b>观察中</b>
+          </span>
+          : <span className="admin-dash-tip-row" data-retention-tip="rate">
+            <i aria-hidden="true" style={{ background: colors.series[4] }} />7 日留存
+            <b>{formatPercentValue(activeRow.ratePct)}</b>
+          </span>}
+        <span className="admin-dash-tip-sub" data-tip-sub>
+          {activeRow.observing
+            ? '注册未满 7 天，观察窗走完前不显示数值'
+            : '注册 ' + formatCount(activeRow.cohortSize) + ' 人 · 留存 ' + formatCount(activeRow.retainedIn7d ?? null) + ' 人'}
+        </span>
       </div>}
     </div>
   </div>;

@@ -129,6 +129,48 @@ export interface DashboardQuality {
   unresolvedErrors: number;
 }
 
+// ------------------------------------------------------------- engagement
+
+/** 留存 cohort 单点（后端 docs/admin-dashboard-architecture-dau.md §2 契约）。 */
+export interface DashboardRetentionPoint {
+  /** UTC 注册日（YYYY-MM-DD）。 */
+  cohortDate: string;
+  /** 当日注册数（>0：0 注册日被后端剔除）。 */
+  cohortSize: number;
+  /** 观察窗 [D+1,D+8) 内有行为的用户数；观察中为 null。 */
+  retainedIn7d: number | null;
+  /** retainedIn7d / cohortSize（后端算好）；观察中为 null。 */
+  rate: number | null;
+  /** 观察窗未走完（注册未满 7 天）：不画数值，不造假曲线。 */
+  observing: boolean;
+}
+
+/** 活跃口径来源：telemetry（含遥测）/ proxy（仅内容源）/ null（无活跃）。 */
+export type EngagementSource = 'telemetry' | 'proxy' | null;
+
+/** 严格 ISO 日（YYYY-MM-DD）：走真实日历回读，2025-13-45 之类的伪日期一律拒绝。 */
+function isIsoDay(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
+}
+
+/** E 区「活跃与留存」：真口径 DAU/WAU/粘性/留存（P2，只做加法，缺失 → undefined）。 */
+export interface DashboardEngagement {
+  activeSource: EngagementSource;
+  dau: { today: number; prevSameTime: number; deltaPct: number | null };
+  wau: number;
+  /** wau=0 → null → 「—」（绝不出 0/NaN/Infinity）。 */
+  stickiness: number | null;
+  /** 埋点上线日；0023 未执行 → null → 整块空态。 */
+  sinceDay: string | null;
+  retention: DashboardRetentionPoint[];
+}
+
 export interface DashboardAnalytics {
   range: DashboardRange;
   todayStartUtc: string;
@@ -137,6 +179,8 @@ export interface DashboardAnalytics {
   comparison: DashboardComparison;
   funnel: DashboardFunnel;
   quality: DashboardQuality;
+  /** P2 加法段：旧 Worker 不返回 → undefined（E 区整块空态，不崩）。 */
+  engagement?: DashboardEngagement;
 }
 
 function parseRate(value: unknown): DashboardRate | null {
@@ -153,6 +197,49 @@ function parseCounters(value: unknown): DashboardCounters | null {
   const entries = keys.map(key => [key, safeCount(value[key])] as const);
   if (entries.some(([, parsed]) => parsed === null)) return null;
   return Object.fromEntries(entries) as unknown as DashboardCounters;
+}
+
+/** 留存单点解析：cohortDate/cohortSize 非法 → 整点丢弃（不补 0、不猜）。 */
+function parseRetentionPoint(value: unknown): DashboardRetentionPoint[] {
+  if (!isRecord(value) || typeof value.cohortDate !== 'string' || !isIsoDay(value.cohortDate)) return [];
+  const cohortSize = safeCount(value.cohortSize);
+  if (cohortSize === null) return [];
+  const observing = value.observing === true;
+  const retainedIn7d = safeCount(value.retainedIn7d);
+  const rate = safeNumber(value.rate);
+  return [{
+    cohortDate: value.cohortDate,
+    cohortSize,
+    // 观察中：分子/分母都不输出（后端也是 null，这里双重兜底）。
+    retainedIn7d: observing ? null : retainedIn7d,
+    rate: observing ? null : rate,
+    observing,
+  }];
+}
+
+/**
+ * 解析 `analytics.engagement`（P2 加法段）。必需块缺失/类型不符 → null（E 区整块
+ * 空态「服务端未返回活跃数据」），绝不补造。retention 数组逐点容错：坏点丢弃。
+ */
+export function parseDashboardEngagement(value: unknown): DashboardEngagement | null {
+  if (!isRecord(value)) return null;
+  const dau = isRecord(value.dau) ? value.dau : null;
+  const today = safeCount(dau?.today);
+  const prevSameTime = safeCount(dau?.prevSameTime);
+  const wau = safeCount(value.wau);
+  if (today === null || prevSameTime === null || wau === null) return null;
+  const activeSource: EngagementSource = value.activeSource === 'telemetry' || value.activeSource === 'proxy'
+    ? value.activeSource
+    : null;
+  const sinceDayRaw = typeof value.sinceDay === 'string' ? value.sinceDay : '';
+  return {
+    activeSource,
+    dau: { today, prevSameTime, deltaPct: safeNumber(dau?.deltaPct) },
+    wau,
+    stickiness: safeNumber(value.stickiness),
+    sinceDay: isIsoDay(sinceDayRaw) ? sinceDayRaw : null,
+    retention: Array.isArray(value.retention) ? value.retention.flatMap(parseRetentionPoint) : [],
+  };
 }
 
 /** 序列点：缺字段的点整条丢弃（不补 0 —— 后端已补过 0，前端只容错）。 */
@@ -283,6 +370,8 @@ export function parseDashboardAnalytics(value: unknown): DashboardAnalytics | nu
         : [],
       unresolvedErrors: safeCount(quality.unresolvedErrors) ?? 0,
     },
+    // P2 加法段：缺失（旧 Worker）→ undefined，不影响其它区块的解析结果。
+    engagement: parseDashboardEngagement(value.engagement) ?? undefined,
   };
 }
 
@@ -349,6 +438,55 @@ export function conversionLabel(rate: number | null | undefined, denominator: nu
 /** 发布转化率是否口径不可比（前端只提示，不钳位、不改写比率）。 */
 export function conversionIsIncomparable(rate: number | null | undefined): boolean {
   return typeof rate === 'number' && Number.isFinite(rate) && rate > 1;
+}
+
+// ------------------------------------------------------- engagement formatting
+
+/**
+ * 粘性 DAU/WAU → 百分比文案；wau=0 时后端给 null → 「—」。
+ * 独立导出（不直接用 formatRatePercent）是为了 E 区口径可检索：粘性是
+ * 「占比」语义，与错误率的「比率」语义共用同一空值三分法。
+ */
+export function formatStickiness(value: number | null | undefined): string {
+  return formatRatePercent(value);
+}
+
+/** 活跃口径副注文案（写死三态，PRD §3：口径标注必须显示）。 */
+export function engagementSourceLabel(source: EngagementSource | undefined): string {
+  if (source === 'telemetry') return '含遥测行为';
+  if (source === 'proxy') return '代理口径（遥测未覆盖）';
+  return '口径未知';
+}
+
+export interface RetentionChartRow {
+  date: string;
+  /** X 轴刻度：MM-DD */
+  label: string;
+  /** 悬浮提示标题：M月D日 */
+  title: string;
+  /** 留存率百分比值；观察中 / 无样本 → null（曲线在此断开，不画假点）。 */
+  ratePct: number | null;
+  observing: boolean;
+  cohortSize: number;
+  retainedIn7d: number | null;
+}
+
+/** retention → 留存曲线行：观察中的 cohort ratePct=null（断线），数值点保持后端精度。 */
+export function engagementRetentionRows(retention: readonly DashboardRetentionPoint[]): RetentionChartRow[] {
+  return retention.map(point => ({
+    date: point.cohortDate,
+    label: point.cohortDate.length >= 10 ? point.cohortDate.slice(5) : point.cohortDate,
+    title: trendTooltipDate(point.cohortDate),
+    ratePct: point.rate === null ? null : Math.round(point.rate * 10_000) / 100,
+    observing: point.observing,
+    cohortSize: point.cohortSize,
+    retainedIn7d: point.retainedIn7d,
+  }));
+}
+
+/** 留存曲线是否完全不可画（空数组 / 全观察中 / 全 null）：走统一空态而非空坐标系。 */
+export function retentionIsEmpty(rows: readonly RetentionChartRow[]): boolean {
+  return rows.length === 0 || rows.every(row => row.ratePct === null);
 }
 
 // ------------------------------------------------------------- chart rows

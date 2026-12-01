@@ -16,6 +16,7 @@ import { DashboardKpiCards } from './DashboardKpiCards';
 import { DashboardTrendSection } from './DashboardTrendSection';
 import { DashboardFunnel } from './DashboardFunnel';
 import { DashboardQuality } from './DashboardQuality';
+import { DashboardEngagement } from './DashboardEngagement';
 import { DashboardTodoBar, type DashboardTarget } from './DashboardTodoBar';
 
 /** 服务端返回（只做加法：批次 6 新增 analytics / meta.range）。 */
@@ -76,6 +77,8 @@ export default function DashboardView({ data, error, loading, retry, range, onRa
       <DashboardFunnel funnel={analytics?.funnel ?? null} />
       <DashboardQuality analytics={analytics} range={range} />
     </div>
+    {/* E 区（P2）：真口径活跃与留存，C 区之后、待办条之前。缺失/0023 未执行 → 整块空态。 */}
+    <DashboardEngagement engagement={analytics?.engagement ?? null} />
     <DashboardTodoBar todo={todo} analytics={analytics} onDrill={onDrill} />
     {!analytics && <p className="admin-dash-empty" role="status" data-dashboard-analytics-missing>
       服务端未返回分析数据（Worker 可能是旧版本）。趋势与转化率暂显示「—」，其它模块不受影响。

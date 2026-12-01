@@ -51,6 +51,7 @@ interface AuthContextType {
     streakDays?: number;
   }>;
   updateUserProfile: (updates: { displayName?: string; photoURL?: string; password?: string }) => Promise<{ success: boolean; message: string }>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<{ success: boolean; message: string }>;
   redeemVipCode: (code: string) => Promise<{ success: boolean; message: string; newType?: 1 | 2 }>;
   consumeFreeTrial: () => Promise<boolean>;
   setLocalCustomUser: (session: AuthSession, persistence?: AuthSessionPersistence) => Promise<void>;
@@ -124,6 +125,7 @@ const AuthContext = createContext<AuthContextType>({
   refreshCreditSummary: async () => undefined,
   checkinCredits: async () => ({ success: false, message: '' }),
   updateUserProfile: async () => ({ success: false, message: '' }),
+  changePassword: async () => ({ success: false, message: '' }),
   redeemVipCode: async () => ({ success: false, message: '' }),
   consumeFreeTrial: async () => false,
   setLocalCustomUser: async () => undefined,
@@ -401,6 +403,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { success: true, message: '个人资料修改成功！' };
   };
 
+  /**
+   * 修改登录密码。服务端会递增会话版本使所有旧 JWT 失效，并随响应下发
+   * 新 token；这里用新 token 更新本地存储，当前设备保持登录，其他设备
+   * 自动退出。
+   */
+  const changePassword = async (currentPassword: string, newPassword: string): Promise<{ success: boolean; message: string }> => {
+    const scope = sessionScopeRef.current;
+    if (!userProfile || userProfile.uid !== scope.uid) return { success: false, message: '尚未登录账号' };
+    const result = await apiPost<{ profile: UserProfile; token?: string }>('/api/user/change-password', {
+      currentPassword,
+      newPassword,
+    });
+    if (!isCurrentSession(scope)) return { success: false, message: '登录状态已变化，请重新操作' };
+    if (!result.ok || !result.data) {
+      return { success: false, message: result.error ?? '密码修改失败，请稍后重试' };
+    }
+    const persistence = sessionPersistenceRef.current;
+    if (result.data.token && persistence) {
+      setApiToken(result.data.token, persistence === 'persistent');
+      const saved = readStoredSession(persistence);
+      if (saved?.profile.uid === scope.uid) {
+        writeStoredSession({ ...saved, token: result.data.token, profile: result.data.profile }, persistence);
+      }
+    }
+    const requestId = ++profileRequestRef.current;
+    applyProfile(result.data.profile, scope, requestId);
+    return { success: true, message: '密码修改成功，其他设备已自动退出' };
+  };
+
   const { active, memberExpire, memberType, isVip, isPro, isAdmin } = deriveMembershipState(userProfile);
 
   return (
@@ -420,6 +451,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       refreshCreditSummary,
       checkinCredits,
       updateUserProfile,
+      changePassword,
       redeemVipCode,
       consumeFreeTrial,
       setLocalCustomUser,

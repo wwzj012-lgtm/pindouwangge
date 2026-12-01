@@ -3,14 +3,18 @@ import {
   X,
   User,
   Camera,
-  Check,
   LogOut,
   ShieldCheck,
   Upload,
   AlertCircle,
   Loader2,
+  KeyRound,
+  Lock,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { uploadAvatar } from '../utils/avatar';
 
 interface AccountManagementModalProps {
   isOpen: boolean;
@@ -18,150 +22,30 @@ interface AccountManagementModalProps {
   onOpenVipModal?: () => void;
 }
 
-// Preset Cute Pixel / Bead Avatars
-const PRESET_AVATARS = [
-  { id: 'cat', name: '像素萌猫', url: 'https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=150&auto=format&fit=crop&q=80' },
-  { id: 'girl', name: '动漫达人', url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80' },
-  { id: 'panda', name: '国潮熊猫', url: 'https://images.unsplash.com/photo-1564349683136-77e08dba1ef9?w=150&auto=format&fit=crop&q=80' },
-  { id: 'beader', name: '拼豆大咖', url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80' },
-  { id: 'artist', name: '像素画师', url: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80' },
-  { id: 'game', name: '极客星人', url: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80' },
-];
-
-const MAX_AVATAR_SOURCE_BYTES = 8 * 1024 * 1024;
-const MAX_AVATAR_SOURCE_PIXELS = 16_000_000;
-const MAX_AVATAR_BYTES = 320 * 1024;
-const MAX_PROFILE_REQUEST_JSON_CHARS = 500_000;
-const AVATAR_EDGE = 512;
-const AVATAR_MIN_EDGE = 96;
-const AVATAR_QUALITIES = [0.86, 0.72, 0.58, 0.44];
-
-type AvatarImageSource = {
-  drawable: CanvasImageSource;
-  width: number;
-  height: number;
-  dispose: () => void;
-};
-
-function imageToDataURL(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => typeof reader.result === 'string'
-      ? resolve(reader.result)
-      : reject(new Error('无法生成头像预览'));
-    reader.onerror = () => reject(new Error('无法生成头像预览'));
-    reader.readAsDataURL(blob);
-  });
-}
-
-function canvasToBlob(canvas: HTMLCanvasElement, type: 'image/webp' | 'image/jpeg', quality: number): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('当前浏览器无法压缩头像图片')), type, quality);
-  });
-}
-
-function loadAvatarImage(file: File): Promise<AvatarImageSource> {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const image = new Image();
-    image.onload = () => {
-      URL.revokeObjectURL(url);
-      if (!image.naturalWidth || !image.naturalHeight) {
-        image.src = '';
-        reject(new Error('无法读取头像图片'));
-        return;
-      }
-      resolve({
-        drawable: image,
-        width: image.naturalWidth,
-        height: image.naturalHeight,
-        dispose: () => { image.src = ''; },
-      });
-    };
-    image.onerror = () => {
-      URL.revokeObjectURL(url);
-      image.src = '';
-      reject(new Error('无法读取头像图片'));
-    };
-    image.src = url;
-  });
-}
-
-function hasTransparency(context: CanvasRenderingContext2D, width: number, height: number): boolean {
-  const pixels = context.getImageData(0, 0, width, height).data;
-  for (let index = 3; index < pixels.length; index += 4) {
-    if (pixels[index] !== 255) return true;
-  }
-  return false;
-}
-
-async function compressAvatar(file: File): Promise<string> {
-  const image = await loadAvatarImage(file);
-  let canvas: HTMLCanvasElement | null = null;
-
-  try {
-    if (image.width * image.height > MAX_AVATAR_SOURCE_PIXELS) {
-      throw new Error('图片分辨率过高，请选择 1600 万像素以内的图片');
-    }
-
-    let maxEdge = Math.min(AVATAR_EDGE, Math.max(image.width, image.height));
-    const minimumEdge = Math.min(AVATAR_MIN_EDGE, maxEdge);
-
-    while (maxEdge >= minimumEdge) {
-      const scale = maxEdge / Math.max(image.width, image.height);
-      const width = Math.max(1, Math.round(image.width * scale));
-      const height = Math.max(1, Math.round(image.height * scale));
-      canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      const context = canvas.getContext('2d', { alpha: true });
-      if (!context) throw new Error('当前浏览器无法处理头像图片');
-
-      context.imageSmoothingEnabled = true;
-      context.imageSmoothingQuality = 'high';
-      // Browser image decoding applies EXIF orientation before this draw call.
-      context.drawImage(image.drawable, 0, 0, width, height);
-
-      const formats: Array<'image/webp' | 'image/jpeg'> = hasTransparency(context, width, height)
-        ? ['image/webp']
-        : ['image/webp', 'image/jpeg'];
-      for (const type of formats) {
-        for (const quality of AVATAR_QUALITIES) {
-          const blob = await canvasToBlob(canvas, type, quality);
-          if (blob.size > MAX_AVATAR_BYTES) continue;
-          if (blob.type !== type) continue;
-          return imageToDataURL(blob);
-        }
-      }
-
-      canvas.width = 1;
-      canvas.height = 1;
-      canvas = null;
-      maxEdge = Math.floor(maxEdge * 0.72);
-    }
-
-    throw new Error('头像压缩后仍然过大，请选择更简单的图片');
-  } finally {
-    image.dispose();
-    if (canvas) {
-      canvas.width = 1;
-      canvas.height = 1;
-    }
-  }
+/** 访客 / 第三方登录账号没有应用内密码，不能自助改密。 */
+function canChangePassword(authProvider: string | undefined): boolean {
+  return authProvider === undefined || authProvider === 'password';
 }
 
 export const AccountManagementModal: React.FC<AccountManagementModalProps> = ({
   isOpen,
   onClose,
 }) => {
-  const { userProfile, updateUserProfile, logoutUser, isVip, isPro } = useAuth();
+  const { userProfile, updateUserProfile, changePassword, logoutUser, isVip, isPro } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Form State
+  // Profile Form State
   const [displayName, setDisplayName] = useState(userProfile?.displayName || '');
   const [photoURL, setPhotoURL] = useState(userProfile?.photoURL || '');
   const [isProcessingAvatar, setIsProcessingAvatar] = useState(false);
   const isProcessingAvatarRef = useRef(false);
+
+  // Password Form State
+  const [showPasswordSection, setShowPasswordSection] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [isSubmittingPassword, setIsSubmittingPassword] = useState(false);
 
   // Loading & Notice State
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -179,13 +63,9 @@ export const AccountManagementModal: React.FC<AccountManagementModalProps> = ({
 
   if (!isOpen) return null;
 
-  // Handle Avatar Selection / Custom Upload
-  const handleSelectPresetAvatar = (url: string) => {
-    if (isProcessingAvatar || isSubmitting) return;
-    setPhotoURL(url);
-    setMsg({ text: '已预选头像，请点击下方的“保存修改”完成更新', isError: false });
-  };
+  const passwordEnabled = canChangePassword(userProfile?.authProvider);
 
+  // Handle Avatar Upload: compress + binary upload, then commit via 保存修改.
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const input = e.currentTarget;
     const file = e.target.files?.[0];
@@ -193,29 +73,16 @@ export const AccountManagementModal: React.FC<AccountManagementModalProps> = ({
       input.value = '';
       return;
     }
-    if (!file.type.startsWith('image/')) {
-      setMsg({ text: '请选择图片文件', isError: true });
-      input.value = '';
-      return;
-    }
-    if (file.size > MAX_AVATAR_SOURCE_BYTES) {
-      setMsg({ text: '原图需小于 8MB', isError: true });
-      input.value = '';
-      return;
-    }
 
     isProcessingAvatarRef.current = true;
     setIsProcessingAvatar(true);
-    setMsg({ text: '正在压缩头像…', isError: false });
+    setMsg({ text: '正在压缩并上传头像…', isError: false });
     try {
-      const compressed = await compressAvatar(file);
-      if (compressed.length >= MAX_PROFILE_REQUEST_JSON_CHARS) {
-        throw new Error('头像数据仍然过大，请选择更简单的图片');
-      }
-      setPhotoURL(compressed);
-      setMsg({ text: '头像已压缩至安全大小，点击保存以提交修改', isError: false });
+      const avatar = await uploadAvatar(file);
+      setPhotoURL(avatar.url);
+      setMsg({ text: '头像已上传，点击下方的“保存个人资料修改”完成更换', isError: false });
     } catch (error) {
-      setMsg({ text: error instanceof Error ? error.message : '头像处理失败', isError: true });
+      setMsg({ text: error instanceof Error ? error.message : '头像上传失败，请稍后重试', isError: true });
     } finally {
       isProcessingAvatarRef.current = false;
       setIsProcessingAvatar(false);
@@ -248,10 +115,6 @@ export const AccountManagementModal: React.FC<AccountManagementModalProps> = ({
       setMsg({ text: '没有需要保存的资料修改', isError: false });
       return;
     }
-    if (JSON.stringify(changes).length >= MAX_PROFILE_REQUEST_JSON_CHARS) {
-      setMsg({ text: '资料请求过大，请重新选择头像后再试', isError: true });
-      return;
-    }
 
     setIsSubmitting(true);
     try {
@@ -264,6 +127,51 @@ export const AccountManagementModal: React.FC<AccountManagementModalProps> = ({
       setMsg({ text: '资料保存失败，请检查网络后重试', isError: true });
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  // Submit Password Change (independent of profile save)
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMsg(null);
+
+    if (isSubmittingPassword) return;
+    if (!passwordEnabled) {
+      setMsg({ text: '当前账号未使用密码登录，无法在此修改密码', isError: true });
+      return;
+    }
+
+    if (!currentPassword) {
+      setMsg({ text: '请输入当前密码', isError: true });
+      return;
+    }
+    if (newPassword.length < 8 || newPassword.length > 72) {
+      setMsg({ text: '新密码长度需为 8 至 72 个字符', isError: true });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setMsg({ text: '两次输入的新密码不一致', isError: true });
+      return;
+    }
+    if (newPassword === currentPassword) {
+      setMsg({ text: '新密码不能与当前密码相同', isError: true });
+      return;
+    }
+
+    setIsSubmittingPassword(true);
+    try {
+      const res = await changePassword(currentPassword, newPassword);
+      setMsg({ text: res.message, isError: !res.success });
+      if (res.success) {
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+        setShowPasswordSection(false);
+      }
+    } catch {
+      setMsg({ text: '密码修改失败，请检查网络后重试', isError: true });
+    } finally {
+      setIsSubmittingPassword(false);
     }
   };
 
@@ -282,7 +190,7 @@ export const AccountManagementModal: React.FC<AccountManagementModalProps> = ({
   return (
     <div role="dialog" aria-modal="true" aria-label="账号管理" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
       <div className="relative w-full max-w-lg bg-[#FAF9FD] border border-purple-200/80 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] text-slate-800 animate-in fade-in zoom-in-95 duration-200">
-        
+
         {/* Modal Header */}
         <div className="px-6 py-4 bg-purple-50/70 border-b border-purple-100 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
@@ -296,7 +204,7 @@ export const AccountManagementModal: React.FC<AccountManagementModalProps> = ({
                   {isPro ? '商家Pro' : isVip ? 'VIP会员' : '标准用户'}
                 </span>
               </h3>
-              <p className="text-xs text-slate-500">修改您的头像与个人昵称</p>
+              <p className="text-xs text-slate-500">修改头像、昵称与登录密码</p>
             </div>
           </div>
           <button
@@ -309,8 +217,8 @@ export const AccountManagementModal: React.FC<AccountManagementModalProps> = ({
         </div>
 
         {/* Modal Scroll Content */}
-        <div className="p-5 sm:p-6 overflow-y-auto space-y-6 custom-scrollbar">
-          
+        <div className="p-5 sm:p-6 overflow-y-auto space-y-5 custom-scrollbar">
+
           {/* Status Toast Message */}
           {msg && (
             <div
@@ -326,8 +234,8 @@ export const AccountManagementModal: React.FC<AccountManagementModalProps> = ({
             </div>
           )}
 
-          <form onSubmit={handleSaveProfile} className="space-y-6">
-            
+          <form onSubmit={handleSaveProfile} className="space-y-5">
+
             {/* Section 1: 修改头像 (Modify Avatar) */}
             <div className="space-y-3 bg-white p-4 rounded-2xl border border-purple-100">
               <label className="text-xs font-extrabold text-purple-700 flex items-center gap-1.5">
@@ -337,7 +245,7 @@ export const AccountManagementModal: React.FC<AccountManagementModalProps> = ({
 
               <div className="flex items-center gap-4">
                 {/* Current Avatar Preview */}
-                <div className="relative group shrink-0">
+                <div className="relative shrink-0">
                   <div className="w-16 h-16 rounded-2xl ring-2 ring-purple-500/50 p-0.5 bg-gradient-to-tr from-purple-600 to-indigo-600 overflow-hidden shadow-lg">
                     {photoURL ? (
                       <img src={photoURL} alt="Avatar" className="w-full h-full object-cover rounded-[14px]" />
@@ -347,56 +255,39 @@ export const AccountManagementModal: React.FC<AccountManagementModalProps> = ({
                       </div>
                     )}
                   </div>
+                </div>
+
+                {/* Upload Control */}
+                <div className="flex-1 space-y-1.5">
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
                     disabled={isProcessingAvatar || isSubmitting}
-                    className="absolute -bottom-1 -right-1 p-1.5 bg-purple-600 text-white rounded-xl shadow-md hover:bg-purple-500 transition-transform active:scale-95 cursor-pointer"
-                    title="上传本地图片作为头像"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-purple-600 text-white text-xs font-extrabold shadow-md hover:bg-purple-500 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
                   >
-                    <Upload className="w-3.5 h-3.5" />
+                    {isProcessingAvatar ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="w-3.5 h-3.5" />
+                    )}
+                    <span>{isProcessingAvatar ? '正在上传…' : '上传本地图片'}</span>
                   </button>
-                  <input
-                    type="file"
-                    ref={fileInputRef}
-                    onChange={handleFileUpload}
-                    accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
-                    className="hidden"
-                  />
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    支持 JPG / PNG / WebP，原图最大 20MB，系统会自动压缩后上传
+                  </p>
                 </div>
-
-                {/* Avatar Presets Selection */}
-                <div className="flex-1 space-y-1.5">
-                  <span className="text-[11px] font-bold text-slate-400 block">快捷选择精品拼豆风格头像：</span>
-                  <div className="grid grid-cols-6 gap-2">
-                    {PRESET_AVATARS.map(avatar => (
-                      <button
-                        key={avatar.id}
-                        type="button"
-                        onClick={() => handleSelectPresetAvatar(avatar.url)}
-                        disabled={isProcessingAvatar || isSubmitting}
-                        className={`relative rounded-xl overflow-hidden aspect-square border transition-all cursor-pointer ${
-                          photoURL === avatar.url
-                            ? 'border-purple-400 ring-2 ring-purple-400 scale-105 shadow-md'
-                            : 'border-slate-200 hover:border-purple-300 opacity-80 hover:opacity-100'
-                        }`}
-                        title={avatar.name}
-                      >
-                        <img src={avatar.url} alt={avatar.name} className="w-full h-full object-cover" />
-                        {photoURL === avatar.url && (
-                          <div className="absolute inset-0 bg-purple-600/40 flex items-center justify-center">
-                            <Check className="w-3.5 h-3.5 text-white stroke-[3]" />
-                          </div>
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  onChange={handleFileUpload}
+                  accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+                  className="hidden"
+                />
               </div>
             </div>
 
-            {/* Section 2: 修改昵称 (Modify Nickname) */}
-            <div className="space-y-2 bg-white p-4 rounded-2xl border border-purple-100">
+            {/* Section 2: 昵称与账号信息 (Nickname + Read-only Account Info) */}
+            <div className="space-y-3 bg-white p-4 rounded-2xl border border-purple-100">
               <label htmlFor="account-display-name" className="text-xs font-extrabold text-purple-700 flex items-center gap-1.5">
                 <User className="w-4 h-4 text-purple-600" />
                 <span>修改账号昵称</span>
@@ -410,9 +301,28 @@ export const AccountManagementModal: React.FC<AccountManagementModalProps> = ({
                 className="w-full px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 text-sm font-bold placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all"
                 maxLength={80}
               />
-              <div className="flex items-center justify-between text-[11px] text-slate-500 px-1">
-                <span>账号邮箱: {userProfile?.email || 'pindou_creator@studio.cn'}</span>
-                <span>拼豆号: {userProfile?.uid ? userProfile.uid.slice(0, 9) : '206310680'}</span>
+
+              {/* Read-only Account Info */}
+              <div className="space-y-2 rounded-xl bg-slate-50 border border-slate-100 p-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-400 font-bold flex items-center gap-1.5">
+                    <Lock className="w-3 h-3 shrink-0" />
+                    <span>账号邮箱</span>
+                  </span>
+                  <span className="text-slate-700 font-bold truncate max-w-[60%]" title={userProfile?.email ?? undefined}>
+                    {userProfile?.email || '未绑定邮箱'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-400 font-bold flex items-center gap-1.5">
+                    <Lock className="w-3 h-3 shrink-0" />
+                    <span>拼豆号</span>
+                  </span>
+                  <span className="text-slate-700 font-bold">{userProfile?.uid ? userProfile.uid.slice(0, 9) : '—'}</span>
+                </div>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  账号信息不可更改，如需变更请联系客服处理
+                </p>
               </div>
             </div>
 
@@ -425,7 +335,7 @@ export const AccountManagementModal: React.FC<AccountManagementModalProps> = ({
               {isSubmitting || isProcessingAvatar ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>{isProcessingAvatar ? '正在压缩头像...' : '正在保存设置...'}</span>
+                  <span>{isProcessingAvatar ? '正在上传头像...' : '正在保存设置...'}</span>
                 </>
               ) : (
                 <>
@@ -435,6 +345,83 @@ export const AccountManagementModal: React.FC<AccountManagementModalProps> = ({
               )}
             </button>
           </form>
+
+          {/* Section 3: 修改密码 (Change Password, collapsible) */}
+          <div className="bg-white p-4 rounded-2xl border border-purple-100 space-y-3">
+            <button
+              type="button"
+              onClick={() => setShowPasswordSection((previous) => !previous)}
+              aria-expanded={showPasswordSection}
+              className="w-full flex items-center justify-between cursor-pointer text-left"
+            >
+              <span className="text-xs font-extrabold text-purple-700 flex items-center gap-1.5">
+                <KeyRound className="w-4 h-4 text-purple-600" />
+                <span>修改登录密码</span>
+              </span>
+              {showPasswordSection ? (
+                <ChevronUp className="w-4 h-4 text-slate-400" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-slate-400" />
+              )}
+            </button>
+
+            {showPasswordSection && (
+              passwordEnabled ? (
+                <form onSubmit={handlePasswordSubmit} className="space-y-3">
+                  <input
+                    type="password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="当前密码"
+                    autoComplete="current-password"
+                    className="w-full px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 text-sm font-bold placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all"
+                  />
+                  <input
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="新密码（至少 8 位）"
+                    autoComplete="new-password"
+                    maxLength={72}
+                    className="w-full px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 text-sm font-bold placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all"
+                  />
+                  <input
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="确认新密码"
+                    autoComplete="new-password"
+                    maxLength={72}
+                    className="w-full px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 text-sm font-bold placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all"
+                  />
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    密码长度为 8-72 位；修改成功后其他设备将自动退出登录
+                  </p>
+                  <button
+                    type="submit"
+                    disabled={isSubmittingPassword}
+                    className="w-full py-2.5 rounded-2xl bg-purple-100 hover:bg-purple-200 text-purple-700 border border-purple-200 font-extrabold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-98 disabled:opacity-50"
+                  >
+                    {isSubmittingPassword ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>正在修改密码...</span>
+                      </>
+                    ) : (
+                      <>
+                        <KeyRound className="w-4 h-4" />
+                        <span>保存新密码</span>
+                      </>
+                    )}
+                  </button>
+                </form>
+              ) : (
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  当前账号通过{userProfile?.authProvider === 'guest' ? '访客方式' : '第三方方式'}登录，未设置应用内密码，无法在此修改密码
+                </p>
+              )
+            )}
+          </div>
 
           {/* Divider */}
           <div className="border-t border-purple-100 pt-2" />

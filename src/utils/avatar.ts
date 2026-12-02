@@ -1,12 +1,40 @@
-import { apiPostBlob } from './api';
+import { apiPostBlob, apiPublicUrl } from './api';
 
 /**
  * 头像压缩与上传。选择本地图片后：
  * 1. 先按目标边长（512px）缩放（缩放优先，而不是反复降质）；
  * 2. 在该尺寸下做 WebP/JPEG 质量阶梯，仍超限再逐步缩小边长；
  * 3. 压缩后的二进制经 POST /api/user/avatar 上传，后端存对象存储并
- *    返回公开访问 URL，前端只把 URL 写入资料（不再传 base64 data URL）。
+ *    返回稳定相对路径，前端只把相对路径写入资料（不再传 base64 data URL）。
  */
+
+/** 头像公开访问端点（后端 userAvatar 约定的稳定相对路径前缀）。 */
+const AVATAR_PUBLIC_PATH = '/api/user/avatar/public';
+
+/**
+ * 把各种形态的头像值归一为可直接用于 <img src> 的 URL：
+ * - 相对路径 `/api/...`：经统一 apiBase 拼接（Pages 同源代理 / workers.dev / 本地 dev）；
+ * - 历史脏数据：绝对 URL 但 pathname 是头像端点（如落库的
+ *   `https://stellabean-api.internal/api/user/avatar/public?id=...`）→ 剥离坏 origin 后重建；
+ * - data: URL 与外部绝对 URL：原样返回（兼容预设头像等遗留值）；
+ * - 空/无法解析：返回 null。
+ */
+export function resolvePhotoUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  if (value.startsWith('/api/')) return apiPublicUrl(value);
+  if (/^https?:\/\//i.test(value)) {
+    try {
+      const url = new URL(value);
+      if (url.pathname === AVATAR_PUBLIC_PATH) {
+        return apiPublicUrl(`${url.pathname}${url.search}`);
+      }
+    } catch {
+      // 解析失败则按原值返回，交由浏览器加载失败逻辑兜底。
+    }
+    return value;
+  }
+  return value;
+}
 
 export interface UploadedAvatar {
   id: string;

@@ -14,6 +14,7 @@ import {
   setApiToken,
   type CreditSummary,
 } from '../utils/api';
+import { resolvePhotoUrl } from '../utils/avatar';
 
 interface SessionUser {
   uid: string;
@@ -164,6 +165,15 @@ function sessionUser(profile: UserProfile): SessionUser {
   };
 }
 
+/**
+ * 把服务端/本地存储下发 profile 里的头像值统一解析为可直接渲染的 URL。
+ * 兼容历史脏数据（落库的 stellabean-api.internal 绝对地址）与后端新约定的
+ * 相对路径 `/api/user/avatar/public?id=...`，data:/外部绝对 URL 原样保留。
+ */
+function withResolvedPhotoURL<T extends { photoURL: string | null }>(profile: T): T {
+  return { ...profile, photoURL: resolvePhotoUrl(profile.photoURL) };
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
@@ -187,12 +197,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const applySession = (session: AuthSession, persistence: AuthSessionPersistence, fresh = true): SessionScope => {
     if (fresh) clearAdminSession();
     setApiToken(session.token, persistence === 'persistent');
-    const scope = advanceSession(session.profile.uid);
+    const profile = withResolvedPhotoURL(session.profile);
+    const scope = advanceSession(profile.uid);
     sessionPersistenceRef.current = persistence;
-    setCurrentUser(sessionUser(session.profile));
-    setUserProfile(session.profile);
+    setCurrentUser(sessionUser(profile));
+    setUserProfile(profile);
     // Stored profiles are not evidence of a current server-side grant.
-    setCanAccessAdmin(fresh && session.profile.canAccessAdmin === true && session.profile.authProvider !== 'guest');
+    setCanAccessAdmin(fresh && profile.canAccessAdmin === true && profile.authProvider !== 'guest');
     setCreditSummary(null);
     writeStoredSession(session, persistence);
     return scope;
@@ -213,15 +224,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const applyProfile = (profile: UserProfile, scope: SessionScope, requestId: number): boolean => {
     if (!isCurrentSession(scope) || !scope.uid || profile.uid !== scope.uid) return false;
-    setUserProfile(profile);
+    const resolved = withResolvedPhotoURL(profile);
+    setUserProfile(resolved);
     if (requestId === profileRequestRef.current) {
-      setCanAccessAdmin(profile.canAccessAdmin === true && profile.authProvider !== 'guest');
+      setCanAccessAdmin(resolved.canAccessAdmin === true && resolved.authProvider !== 'guest');
     }
-    setCurrentUser(sessionUser(profile));
+    setCurrentUser(sessionUser(resolved));
     const persistence = sessionPersistenceRef.current;
     if (persistence) {
       const saved = readStoredSession(persistence);
-      if (saved?.profile.uid === scope.uid) writeStoredSession({ ...saved, profile }, persistence);
+      if (saved?.profile.uid === scope.uid) writeStoredSession({ ...saved, profile: resolved }, persistence);
     }
     return true;
   };

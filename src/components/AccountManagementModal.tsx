@@ -14,7 +14,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { uploadAvatar } from '../utils/avatar';
+import { resolvePhotoUrl, uploadAvatar } from '../utils/avatar';
 
 interface AccountManagementModalProps {
   isOpen: boolean;
@@ -248,7 +248,7 @@ export const AccountManagementModal: React.FC<AccountManagementModalProps> = ({
                 <div className="relative shrink-0">
                   <div className="w-16 h-16 rounded-2xl ring-2 ring-purple-500/50 p-0.5 bg-gradient-to-tr from-purple-600 to-indigo-600 overflow-hidden shadow-lg">
                     {photoURL ? (
-                      <img src={photoURL} alt="Avatar" className="w-full h-full object-cover rounded-[14px]" />
+                      <img src={resolvePhotoUrl(photoURL) ?? photoURL} alt="Avatar" className="w-full h-full object-cover rounded-[14px]" />
                     ) : (
                       <div className="w-full h-full rounded-[14px] bg-purple-900 text-white font-black text-xl flex items-center justify-center">
                         {displayName?.[0] || '豆'}

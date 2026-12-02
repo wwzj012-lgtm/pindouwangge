@@ -1,5 +1,6 @@
 import type { ApiResult } from './api';
 import { apiDelete, apiGet, apiPatch, apiPost, apiPostBlob, apiPublicUrl, apiPut, captureApiSessionGuard } from './api';
+import { resolvePhotoUrl } from './avatar';
 import { invalidateCommunityFeed } from './communityFeedEvents';
 
 export interface CommunityPost {
@@ -99,7 +100,7 @@ function normalizePost(post: CommunityPostResponse): CommunityPost {
       ? [...new Set(post.tags.filter((tag): tag is string => typeof tag === 'string').map((tag) => tag.trim()).filter(Boolean))]
       : [],
     imageUrl: publicAssetUrl(post.assetId),
-    author: { ...post.author, photoUrl: post.author.photoUrl || null },
+    author: { ...post.author, photoUrl: resolvePhotoUrl(post.author.photoUrl) },
   };
 }
 

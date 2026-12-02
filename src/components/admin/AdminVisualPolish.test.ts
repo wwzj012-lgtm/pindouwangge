@@ -27,7 +27,8 @@ describe('admin design tokens (light single theme)', () => {
   });
   it('declares the single-source palette on :root .admin-root', () => {
     for (const token of [
-      '--admin-bg:#f8fafc', '--admin-surface:#ffffff', '--admin-subtle:#f1f5f9',
+      // v2 视觉重设计：画布改中性 #f4f5f7，白卡片浮起层次更明显。
+      '--admin-bg:#f4f5f7', '--admin-surface:#ffffff', '--admin-subtle:#f1f5f9',
       '--admin-ink:#0f172a', '--admin-muted:#64748b',
       // PRD §5 对比度修正：faint 2.56:1 → 5.98:1
       '--admin-faint:#5b6472',
@@ -37,7 +38,8 @@ describe('admin design tokens (light single theme)', () => {
       '--admin-warning:#b45309', '--admin-warning-soft:#fffbeb',
       '--admin-success:#15803d', '--admin-success-soft:#f0fdf4',
       '--admin-text-secondary:#475569',
-      '--admin-border:#e2e8f0', '--admin-shadow:0 1px 2px rgb(15 23 42 / .06)', '--admin-radius:8px',
+      // v2 视觉重设计：阴影改双层柔和、圆角放大一档 8→12（现代感核心）。
+      '--admin-border:#e2e8f0', '--admin-shadow:0 1px 2px rgb(15 23 42 / .04), 0 4px 16px rgb(15 23 42 / .06)', '--admin-radius:12px',
     ]) expect(css).toContain(token);
   });
   it('declares the five chart series variables (light) plus grid/axis glue', () => {
@@ -64,9 +66,11 @@ describe('admin design tokens (light single theme)', () => {
       expect(text, name).not.toMatch(/font-size:(?:[0-9]|10)px/);
     }
   });
-  it('declares the radius scale as 8px / 999px only', () => {
-    // 权限树、登录卡等历史 10px/16px 圆角统一收敛到 8px（PRD §5 否决项）。
-    expect(css).not.toMatch(/border-radius:(9|1[0-9]|2[0-9])px/);
+  it('declares the radius scale as var(--admin-radius)=12px / 分段控件 10px / 内嵌 8px / 999px only', () => {
+    // v2：令牌圆角 12px；唯一允许的 9px+ 硬编码圆角是分段控件外槽 10px（Linear/Notion 范式，
+    // admin-module-tabs 容器），内嵌小件仍只允许 8px / 999px。
+    expect(css).not.toMatch(/border-radius:(9|1[1-9]|2[0-9])px/);
+    expect(css).toContain('border-radius:10px');
     expect(css).toContain('border-radius:999px');
   });
   it('no longer uses the old dark palette values', () => {
@@ -85,15 +89,17 @@ describe('three-tier button system (32px, no outlined secondary)', () => {
     const iconHolder = css.match(/\.admin-root \.admin-dash-empty-state-icon \{[^}]*\}/)?.[0] ?? '';
     expect(iconHolder).toContain('width:44px');
   });
-  it('keeps primary solid, secondary borderless-transparent and danger solid at 32px', () => {
-    expect(css).toContain('.admin-button--primary { background:var(--admin-primary); color:#fff; }');
+  it('keeps primary solid, secondary white-bordered and danger solid at 32px', () => {
+    // 2026-12 用户反馈「按钮没有颜色/样式不统一」：次级按钮改为白底描边统一观感（不再是裸文本）。
+    expect(css).toContain('.admin-button--primary { background:var(--admin-primary); border-color:transparent; color:#fff; }');
     expect(css).toMatch(/\.admin-button \{[^}]*min-height:32px/);
     const secondaryRule = css.match(/\.admin-button--icon \{[^}]*\}/)?.[0] ?? '';
     expect(secondaryRule).toContain('width:32px');
-    expect(css).toMatch(/\.admin-button--danger \{ background:var\(--admin-danger\); color:#fff; \}/);
-    // secondary/ghost 透明无描边：基础按钮边框透明，secondary 无独立描边覆盖。
-    expect(css).toMatch(/\.admin-button \{[^}]*border:1px solid transparent/);
-    expect(css).not.toMatch(/\.admin-button--secondary \{[^}]*border:/);
+    expect(css).toMatch(/\.admin-button--danger \{ background:var\(--admin-danger\); border-color:transparent; color:#fff; \}/);
+    // 次级（默认）按钮：白底 + 浅描边；ghost/danger-quiet 显式透明。
+    expect(css).toMatch(/\.admin-button \{[^}]*border:1px solid var\(--admin-border\)/);
+    expect(css).toMatch(/\.admin-button \{[^}]*background:var\(--admin-surface\)/);
+    expect(css).toMatch(/\.admin-button--ghost \{ background:transparent; border-color:transparent;/);
   });
 });
 

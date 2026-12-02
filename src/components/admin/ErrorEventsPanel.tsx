@@ -5,6 +5,7 @@ import { AdminDataTable, type AdminDataTableColumn } from './shared/AdminDataTab
 import { AdminPagination } from './shared/AdminPagination';
 import { useAdminUrlState } from './adminUrlState';
 import { AdminInlineEmpty } from './shared/AdminInlineEmpty';
+import { FilterBar } from './shared/FilterBar';
 import { dateText } from './adminUserModel';
 
 /**
@@ -146,16 +147,17 @@ export function ErrorEventsPanel({ request, pageSize = 30 }: { request: AdminReq
           onClick={() => setFilters({ st: state, pg: 1 })}>{STATE_LABELS[state]}</AdminButton>
       ))}
     </div>
-    <div className="admin-stage-panel admin-log-filters" role="search" aria-label="错误事件筛选">
-      <label>起始日期<input data-error-from type="date" value={filters.from}
-        onChange={event => setFilters({ from: event.target.value, pg: 1 })} /></label>
-      <label>结束日期<input data-error-to type="date" value={filters.to}
-        onChange={event => setFilters({ to: event.target.value, pg: 1 })} /></label>
-      <div className="admin-filter-actions">
-        <AdminButton busy={loading} onClick={() => void load(filters, limit, offset)}>查询</AdminButton>
+    <FilterBar label="错误事件筛选" className="admin-stage-panel admin-log-filters"
+      filters={<>
+        <label>起始日期<input data-error-from type="date" value={filters.from}
+          onChange={event => setFilters({ from: event.target.value, pg: 1 })} /></label>
+        <label>结束日期<input data-error-to type="date" value={filters.to}
+          onChange={event => setFilters({ to: event.target.value, pg: 1 })} /></label>
+      </>}
+      actions={<>
+        <AdminButton variant="primary" busy={loading} onClick={() => void load(filters, limit, offset)}>查询</AdminButton>
         <AdminButton disabled={loading} onClick={() => setFilters(errorEventUrlDefaults)}>重置</AdminButton>
-      </div>
-    </div>
+      </>} />
     {notice && <p className="admin-success-message" role="status">{notice}</p>}
     {actionError && <AdminErrorState title="标记未完成" message={actionError} retry={() => setActionError('')} />}
     {error && <AdminErrorState message={error} retry={() => void load(filters, limit, offset)} busy={loading} />}

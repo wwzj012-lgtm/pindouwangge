@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ShieldAlert, Trash2 } from 'lucide-react';
 import { AdminBadge, AdminButton, AdminConfirmDialog, AdminEmptyState, AdminErrorState, AdminLoading, AdminToolbar } from './AdminPrimitives';
 import { AdminToast } from './shared/AdminToast';
+import { FilterBar } from './shared/FilterBar';
+import { FilterSearchInput } from './shared/FilterSearchInput';
 import type { AdminRequest } from './adminRequest';
 import { useAdminUrlState } from './adminUrlState';
 
@@ -183,20 +185,21 @@ export function AdminBannedWords({ request }: { request: AdminRequest }) {
         <ShieldAlert aria-hidden="true" className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />
         违禁词只在新增发布与编辑保存时拦截，不会回扫已有内容；词库缓存 5 分钟，修改后最多 5 分钟生效。
       </p>
-      <div className="admin-filterbar admin-stage-panel mt-3" role="search" aria-label="违禁词筛选">
-        <label>搜索违禁词<input data-banned-search value={searchDraft} maxLength={50} placeholder="前缀匹配词文本"
-          onChange={(event) => setSearchDraft(event.target.value)}
-          onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); setFilters({ q: searchDraft }); } }} /></label>
-        <label>排序<select data-banned-sort value={filters.sort} aria-label="违禁词排序"
-          onChange={(event) => setFilters({ sort: event.target.value })}>
-          <option value="">按更新时间（默认）</option>
-          <option value="word">按词文本</option>
-        </select></label>
-        <div className="admin-filterbar-actions">
-          <AdminButton busy={loading} onClick={() => setFilters({ q: searchDraft })}>查询</AdminButton>
+      <FilterBar label="违禁词筛选" className="admin-stage-panel mt-3"
+        filters={<>
+          <label>搜索违禁词<FilterSearchInput data-banned-search value={searchDraft} maxLength={50} placeholder="前缀匹配词文本"
+            onChange={(event) => setSearchDraft(event.target.value)}
+            onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); setFilters({ q: searchDraft }); } }} /></label>
+          <label>排序<select data-banned-sort value={filters.sort} aria-label="违禁词排序"
+            onChange={(event) => setFilters({ sort: event.target.value })}>
+            <option value="">按更新时间（默认）</option>
+            <option value="word">按词文本</option>
+          </select></label>
+        </>}
+        actions={<>
+          <AdminButton variant="primary" busy={loading} onClick={() => setFilters({ q: searchDraft })}>查询</AdminButton>
           <AdminButton disabled={loading || (!filters.q && !filters.sort)} onClick={() => { setSearchDraft(''); setFilters(bannedWordsUrlDefaults); }}>重置</AdminButton>
-        </div>
-      </div>
+        </>} />
       {notice && <AdminToast message={notice} onDismiss={() => setNotice('')} />}
       {actionError && <p className="mt-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700" role="alert">{actionError}</p>}
       {loading && !items ? <AdminLoading label="正在读取违禁词库…" />

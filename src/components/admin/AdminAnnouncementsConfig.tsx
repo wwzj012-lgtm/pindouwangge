@@ -4,6 +4,8 @@ import type { AdminRequest } from './adminRequest';
 import { adminLabel, adminPageCount } from './adminPresentation';
 import { AdminBadge, AdminButton, AdminEmptyState, AdminErrorState, AdminLoading, AdminToolbar } from './AdminPrimitives';
 import { AdminPagination } from './shared/AdminPagination';
+import { FilterBar } from './shared/FilterBar';
+import { FilterSearchInput } from './shared/FilterSearchInput';
 import { ContentDrawer, parseJsonDraft, useContentWrite } from './AdminContentFlow';
 import { CsvExportEntry } from './CsvExportButton';
 import { LatestRequest, dateText } from './adminUserModel';
@@ -123,7 +125,7 @@ function ConfigPanel({request}:{request:AdminRequest}) {
   const visible=useMemo(()=>(current??[]).filter(item=>(item.key+' '+item.description).toLowerCase().includes(search.toLowerCase())),[current,search]);
   return <section><AdminToolbar actions={<><AdminButton busy={loading} disabled={write.busy} onClick={()=>void load()}>刷新配置</AdminButton><AdminButton data-config-new disabled={!writable(tab)} onClick={()=>{if(writable(tab))setEditor({kind:tab});}}>新建配置</AdminButton></>}><h2>平台开关与参数</h2><p>只改现有配置。搜索在已读取的结果里进行，每类最多 100 条。</p></AdminToolbar>
     <div className="admin-module-tabs"><AdminButton variant={tab==='flag'?'primary':'secondary'} aria-pressed={tab==='flag'} onClick={()=>setTab('flag')}>功能开关</AdminButton><AdminButton variant={tab==='setting'?'primary':'secondary'} aria-pressed={tab==='setting'} onClick={()=>setTab('setting')}>系统参数</AdminButton></div>
-    <div className="admin-stage-panel" role="search"><label>当前列表搜索<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="搜索配置标识或说明"/></label></div>
+    <FilterBar label="配置搜索" className="admin-stage-panel" filters={<label>当前列表搜索<FilterSearchInput value={search} onChange={e=>setSearch(e.target.value)} placeholder="搜索配置标识或说明"/></label>} />
     {errors&&<AdminErrorState message={errors} retry={()=>void load()} busy={loading||write.busy}/>} {write.success&&<p className="admin-success-message" role="status">{write.success}</p>}
     {readState[tab]!=='ready'&&<p role="status" className="admin-result-caption">{loading?'正在刷新；已有配置暂时只读。':'当前配置快照未确认，成功刷新前不可编辑或新增。'}</p>}
     <div className="admin-stage-panel" aria-busy={loading}>{current===null?loading?<AdminLoading/>:<AdminEmptyState title="尚无成功读取结果"/>:visible.length?<div className="admin-table-scroll"><table className="admin-stage-table" aria-label="配置列表"><thead><tr><th>配置标识</th><th>说明 / 更新</th><th>当前读取值</th><th>操作</th></tr></thead><tbody>{visible.map(item=><tr key={item.key}><td className="admin-mono">{item.key}</td><td>{item.description||'未提供'}<small>{dateText(item.updatedAt)}</small></td><td>{'enabled'in item?<AdminBadge tone={item.enabled?'success':'neutral'}>{item.enabled?'启用':'关闭'}</AdminBadge>:<span className="admin-mono admin-final-excerpt">{JSON.stringify(item.value)}</span>}</td><td><AdminButton data-config-edit={item.key} disabled={!writable(tab)} onClick={()=>{if(writable(tab))setEditor({kind:tab,initial:item});}}>编辑</AdminButton></td></tr>)}</tbody></table></div>:<AdminEmptyState title={readState[tab] === 'ready' ? '没有匹配配置' : '尚无可确认的读取结果'} description={readState[tab] === 'ready' ? '搜索只覆盖已读取的结果；清空搜索词可看全部。' : undefined} />}</div>

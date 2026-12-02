@@ -3,6 +3,7 @@ import type { AdminRequest } from './adminRequest';
 import { AdminBadge, AdminButton, AdminEmptyState, AdminErrorState, AdminLoading, AdminToolbar } from './AdminPrimitives';
 import { AdminDataTable, type AdminDataTableColumn } from './shared/AdminDataTable';
 import { AdminPagination } from './shared/AdminPagination';
+import { FilterBar } from './shared/FilterBar';
 import { useAdminUrlState } from './adminUrlState';
 
 /**
@@ -102,16 +103,17 @@ export function CronRunsPanel({ request, pageSize = 20, initialRuns }: { request
       <h2>定时任务执行记录</h2>
       <p>每天（UTC）每任务一行，重跑当日任务会覆盖为最新结果；失败同样留痕。</p>
     </AdminToolbar>
-    <div className="admin-stage-panel admin-log-filters" role="search" aria-label="执行记录筛选">
-      <label>开始日期<input data-cron-from type="date" value={filters.cronFrom}
-        onChange={event => setFilters({ cronFrom: event.target.value, cronPg: 1 })} /></label>
-      <label>结束日期<input data-cron-to type="date" value={filters.cronTo}
-        onChange={event => setFilters({ cronTo: event.target.value, cronPg: 1 })} /></label>
-      <div className="admin-filter-actions">
-        <AdminButton busy={loading} onClick={() => void load(limit, offset, filters)}>查询</AdminButton>
+    <FilterBar label="执行记录筛选" className="admin-stage-panel admin-log-filters"
+      filters={<>
+        <label>开始日期<input data-cron-from type="date" value={filters.cronFrom}
+          onChange={event => setFilters({ cronFrom: event.target.value, cronPg: 1 })} /></label>
+        <label>结束日期<input data-cron-to type="date" value={filters.cronTo}
+          onChange={event => setFilters({ cronTo: event.target.value, cronPg: 1 })} /></label>
+      </>}
+      actions={<>
+        <AdminButton variant="primary" busy={loading} onClick={() => void load(limit, offset, filters)}>查询</AdminButton>
         <AdminButton disabled={loading} onClick={() => setFilters(cronRunUrlDefaults)}>重置</AdminButton>
-      </div>
-    </div>
+      </>} />
     {error && <AdminErrorState message={error} retry={() => void load(limit, offset, filters)} busy={loading} />}
     <div className="admin-stage-panel" aria-busy={loading}>
       {!pageData ? loading ? <AdminLoading /> : <AdminEmptyState title="尚无成功读取结果" /> : pageData.items.length === 0

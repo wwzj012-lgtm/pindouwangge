@@ -6,6 +6,8 @@ import { adminLabel, adminPageCount } from './adminPresentation';
 import { AdminBadge, AdminButton, AdminConfirmDialog, AdminDrawer, AdminEmptyState, AdminErrorState, AdminLoading, AdminToolbar } from './AdminPrimitives';
 import { AdminDataTable, type AdminDataTableColumn } from './shared/AdminDataTable';
 import { AdminPagination } from './shared/AdminPagination';
+import { FilterBar } from './shared/FilterBar';
+import { FilterSearchInput } from './shared/FilterSearchInput';
 import { defaultTriggerDownload, CsvExportEntry } from './CsvExportButton';
 import { LatestRequest, dateText, requestError } from './adminUserModel';
 import { useAdminUrlState } from './adminUrlState';
@@ -101,13 +103,17 @@ function LogsPanel({ request }: { request: AdminRequest }) {
     <div className="admin-module-tabs" role="group" aria-label="日志类别">{(['admin','user','error'] as LogKind[]).map(kind => <AdminButton key={kind} data-log-kind={kind} variant={query.kind === kind ? 'primary' : 'secondary'} aria-pressed={query.kind === kind} onClick={() => changeKind(kind)}>{kind === 'admin' ? '管理员操作' : kind === 'user' ? '用户行为' : '错误事件'}</AdminButton>)}</div>
     <CsvExportEntry description="导出旧版审计日志 CSV（audit_logs 全量，最多 10000 行，文件名含 UTC 日期）"
       entries={[{ type: 'audit-logs', label: '导出审计日志 CSV' }]} />
-    <div className="admin-stage-panel admin-log-filters" role="search" aria-label="日志查询">
-      <label>开始日期<input type="date" value={draft.from} onChange={event => setDraft(value => ({ ...value, from: event.target.value }))} /></label>
-      <label>结束日期<input type="date" value={draft.to} onChange={event => setDraft(value => ({ ...value, to: event.target.value }))} /></label>
-      <label>操作者UID<input data-log-operator value={draft.operatorUid} maxLength={128} onChange={event => setDraft(value => ({ ...value, operatorUid: event.target.value }))} /></label>
-      <label>级别 / 动作<input data-log-level value={draft.level} maxLength={64} onChange={event => setDraft(value => ({ ...value, level: event.target.value }))} onKeyDown={event => { if (event.key === 'Enter') apply(); }} /></label>
-      <div className="admin-filter-actions"><AdminButton data-log-query variant="primary" onClick={apply}>查询</AdminButton><AdminButton onClick={() => { setDraft(emptyLogQuery()); setQuery(emptyLogQuery()); setValidation(''); }}>重置</AdminButton></div>
-    </div>
+    <FilterBar label="日志查询" className="admin-stage-panel admin-log-filters"
+      filters={<>
+        <label>开始日期<input type="date" value={draft.from} onChange={event => setDraft(value => ({ ...value, from: event.target.value }))} /></label>
+        <label>结束日期<input type="date" value={draft.to} onChange={event => setDraft(value => ({ ...value, to: event.target.value }))} /></label>
+        <label>操作者UID<input data-log-operator value={draft.operatorUid} maxLength={128} onChange={event => setDraft(value => ({ ...value, operatorUid: event.target.value }))} /></label>
+        <label>级别 / 动作<input data-log-level value={draft.level} maxLength={64} onChange={event => setDraft(value => ({ ...value, level: event.target.value }))} onKeyDown={event => { if (event.key === 'Enter') apply(); }} /></label>
+      </>}
+      actions={<>
+        <AdminButton data-log-query variant="primary" onClick={apply}>查询</AdminButton>
+        <AdminButton onClick={() => { setDraft(emptyLogQuery()); setQuery(emptyLogQuery()); setValidation(''); }}>重置</AdminButton>
+      </>} />
     {validation && <p className="admin-field-error" role="alert">{validation}</p>}
     {error && <AdminErrorState message={error + ' 上次成功结果未丢弃。'} retry={() => void load()} busy={loading} />}
     <div className="admin-stage-panel" aria-busy={loading}>
@@ -300,13 +306,18 @@ function CodesPanelV2({ request }: { request: AdminRequest }) {
     {error && <AdminErrorState title="兑换码未更新" message={error + ' 输入与上次成功列表保留。'} retry={refresh} busy={loading || anyWrite} />}
     <div className="admin-code-statistics" aria-label="服务端筛选统计">{[['筛选总数',snapshot?.stats?.total],['可用',snapshot?.stats?.available],['已兑换',snapshot?.stats?.redeemed],['删除等待',snapshot?.stats?.deletePending],['发售标记',snapshot?.stats?.copied]].map(([label,value]) => <div className="admin-stage-panel" key={String(label)}><small>{label}</small><strong>{number(value)}</strong></div>)}</div>
     <p className="admin-stage-footnote">上面四个数字是打开页面时的统计，改动后点「刷新兑换数据」才会更新；「发售标记」不等于真实支付。</p>
-    <div className="admin-stage-panel admin-code-filters" role="search" aria-label="兑换码查询">
-      <label>卡密搜索<input data-code-search value={draft.search} onChange={event => setDraft(value => ({ ...value, search: event.target.value }))} placeholder="卡密搜索" /></label><label>发行渠道<input value={draft.channel} list="admin-filter-channel-options" onChange={event => setDraft(value => ({ ...value, channel: event.target.value }))} placeholder="渠道筛选" /><datalist id="admin-filter-channel-options">{filterChannelOptions.map(channel => <option key={channel} value={channel} />)}</datalist></label>
-      <label>权益<select value={draft.memberType} onChange={event => setDraft(value => ({ ...value, memberType: event.target.value as CodeQuery['memberType'] }))}><option value="all">全部</option><option value="1">普通VIP</option><option value="2">商家Pro</option></select></label>
-      <label>发售标记<select value={draft.copied} onChange={event => setDraft(value => ({ ...value, copied: event.target.value as CodeQuery['copied'] }))}><option value="all">全部</option><option value="true">有标记</option><option value="false">无标记</option></select></label>
-      <label>兑换 / 删除状态<select value={draft.status} onChange={event => { clearDrillPreset(); setDraft(value => ({ ...value, status: event.target.value as CodeQuery['status'] })); }}><option value="all">全部</option><option value="available">可用</option><option value="redeemed">已兑换</option><option value="delete-pending">删除等待</option></select></label>
-      <div className="admin-filter-actions"><AdminButton data-code-query variant="primary" disabled={anyWrite} onClick={apply}>查询</AdminButton><AdminButton disabled={anyWrite} onClick={() => { clearDrillPreset(); setDraft(emptyCodeQuery()); setCdState({ q: '', ch: '', mt: 'all', cp: 'all', st: 'all', pg: 1 }); setCodeLimit(20); setRedemptionPage(1); }}>重置</AdminButton></div>
-    </div>
+    <FilterBar label="兑换码查询" className="admin-stage-panel admin-code-filters"
+      filters={<>
+        <label>卡密搜索<FilterSearchInput data-code-search value={draft.search} onChange={event => setDraft(value => ({ ...value, search: event.target.value }))} placeholder="卡密搜索" /></label>
+        <label>发行渠道<input value={draft.channel} list="admin-filter-channel-options" onChange={event => setDraft(value => ({ ...value, channel: event.target.value }))} placeholder="渠道筛选" /><datalist id="admin-filter-channel-options">{filterChannelOptions.map(channel => <option key={channel} value={channel} />)}</datalist></label>
+        <label>权益<select value={draft.memberType} onChange={event => setDraft(value => ({ ...value, memberType: event.target.value as CodeQuery['memberType'] }))}><option value="all">全部</option><option value="1">普通VIP</option><option value="2">商家Pro</option></select></label>
+        <label>发售标记<select value={draft.copied} onChange={event => setDraft(value => ({ ...value, copied: event.target.value as CodeQuery['copied'] }))}><option value="all">全部</option><option value="true">有标记</option><option value="false">无标记</option></select></label>
+        <label>兑换 / 删除状态<select value={draft.status} onChange={event => { clearDrillPreset(); setDraft(value => ({ ...value, status: event.target.value as CodeQuery['status'] })); }}><option value="all">全部</option><option value="available">可用</option><option value="redeemed">已兑换</option><option value="delete-pending">删除等待</option></select></label>
+      </>}
+      actions={<>
+        <AdminButton data-code-query variant="primary" disabled={anyWrite} onClick={apply}>查询</AdminButton>
+        <AdminButton disabled={anyWrite} onClick={() => { clearDrillPreset(); setDraft(emptyCodeQuery()); setCdState({ q: '', ch: '', mt: 'all', cp: 'all', st: 'all', pg: 1 }); setCodeLimit(20); setRedemptionPage(1); }}>重置</AdminButton>
+      </>} />
     <section className="admin-stage-panel" aria-busy={loading}><h2 className="admin-detail-title">兑换码列表</h2>{loading && snapshot && <p role="status" className="admin-result-caption">正在读取，旧列表保留…</p>}
       {!snapshot ? loading ? <AdminLoading label="正在读取兑换码…" /> : <AdminEmptyState title="尚无成功读取结果" /> : snapshot.items.length ? <>
         <AdminDataTable columns={codeColumns} rows={snapshot.items} rowKey={code => code.id} ariaLabel="兑换码列表" minWidth={850}

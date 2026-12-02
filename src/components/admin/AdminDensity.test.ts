@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 /**
  * 密度压缩重设计验收锚点（批次 6 起按 Recharts 仪表盘重写断言）：
  * - 页头只留 面包屑 + 一行「大标题 + 右侧动作按钮」，板块描述/info 行全部删除；
- * - 表格 36px 基线行高（td 上下 7px + 13px 字号），1280px 视口一屏 ≥8 行数据；
+ * - 表格 ~41px 基线行高（v2 视觉重设计：td 上下 10px + 13px 字号），1280px 视口一屏 ≥8 行数据；
  * - 仪表盘：A 4 张决策卡（数字 22–24px）→ B 主趋势图（220px，懒加载）→ C 漏斗/质量 → D 待办三项；
  * - 侧边栏滚动条 6px、hover 才显现；间距全量收敛到 4/8/12/16/20 五档。
  */
@@ -56,20 +56,21 @@ describe('admin density: operational fact lines survive the description purge', 
   });
 });
 
-describe('admin density: table rows compress to a 36px baseline', () => {
+describe('admin density: table rows compress to a ~41px baseline', () => {
   const td = css.match(/\.admin-root \.admin-stage-table td \{[^}]*\}/)?.[0] ?? '';
-  it('keeps td vertical padding at 7px with middle alignment', () => {
-    expect(td).toContain('padding:7px 10px');
+  it('keeps td vertical padding at the v2 relaxed 10px with middle alignment', () => {
+    // v2 视觉重设计：td 上下 7px → 10px（行基线 34.8 → 41px），换取表格呼吸感（用户对密度窒息感强烈不满）。
+    expect(td).toContain('padding:10px 12px');
     expect(td).toContain('vertical-align:middle');
   });
-  it('fits a single-line data row at or under 40px', () => {
-    // 13px 字号 × 1.6 行高 + 上下 7px padding ≈ 34.8px，徽标列也 ≤ 20 + 14 = 34px。
-    const rowHeight = Math.round(13 * 1.6) + 2 * 7;
-    expect(rowHeight).toBeLessThanOrEqual(40);
+  it('fits a single-line data row at or under 42px', () => {
+    // 13px 字号 × 1.6 行高 + 上下 10px padding ≈ 41px，徽标列也 ≤ 20 + 20 = 40px。
+    const rowHeight = Math.round(13 * 1.6) + 2 * 10;
+    expect(rowHeight).toBeLessThanOrEqual(42);
   });
   it('shows at least 8 data rows in one screen at a 1280px viewport', () => {
     // 1280 视口竖向预算：900 可用内容高 − 顶栏 48 − 主区上下 padding 32 − 工具行/筛选/表头 ≈ 700px 表体。
-    const rowHeight = Math.round(13 * 1.6) + 2 * 7;
+    const rowHeight = Math.round(13 * 1.6) + 2 * 10;
     expect(Math.floor(700 / rowHeight)).toBeGreaterThanOrEqual(8);
   });
   it('renders the account column as one line (name + inline email + tag chips)', () => {
@@ -294,7 +295,8 @@ describe('admin density: global spacing scale 4/8/12/16/20', () => {
     expect(css).toMatch(/\.admin-dash-panel \{[^}]*padding:10px 12px/);
     expect(css).toMatch(/\.admin-dash-kpi \{[^}]*padding:10px 12px/);
     expect(css).toMatch(/\.admin-dash-chart \{ height:220px/);
-    expect(css).toMatch(/\.admin-stage-panel \{[^}]*padding:10px 12px/);
+    // v2 视觉重设计：stage-panel（全部卡片容器）内距放宽到 18/20（dash-panel/KPI 卡维持 10/12 密度档）。
+    expect(css).toMatch(/\.admin-stage-panel \{[^}]*padding:18px 20px/);
     expect(css).toMatch(/\.admin-dialog-body \{[^}]*padding:16px/);
     expect(css).toMatch(/\.admin-overlay \{[^}]*padding:16px/);
   });

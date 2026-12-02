@@ -2,7 +2,8 @@
   /* 设计令牌单源（浅色单主题）：所有组件只允许引用这些变量。
      --admin-border 仅用于表格行分隔线与输入框；卡片用阴影浮层、不再描边。 */
   --admin-text:var(--admin-ink); --admin-text-muted:var(--admin-muted); --admin-accent:var(--admin-primary); --admin-surface-alt:var(--admin-subtle);
-  --admin-bg:#f8fafc; --admin-surface:#ffffff; --admin-subtle:#f1f5f9; --admin-ink:#0f172a; --admin-muted:#64748b; --admin-faint:#5b6472;
+  /* v2 视觉重设计：画布改中性浅灰 #f4f5f7，白卡片（--admin-surface）浮起层次更明显（shadcn 画布范式）。 */
+  --admin-bg:#f4f5f7; --admin-surface:#ffffff; --admin-subtle:#f1f5f9; --admin-ink:#0f172a; --admin-muted:#64748b; --admin-faint:#5b6472;
   --admin-text-secondary:#475569;
   --admin-border:#e2e8f0;
   --admin-primary:#4f46e5; --admin-primary-hover:#4338ca; --admin-primary-soft:#eef2ff;
@@ -14,7 +15,12 @@
   /* 图表序列色（亮色，图形对象需 ≥3:1）：① 6.29 ② 3.74 ③ 5.02 ④ 5.70 ⑤ 6.29。 */
   --admin-series-1:#4f46e5; --admin-series-2:#0d9488; --admin-series-3:#b45309; --admin-series-4:#7c3aed; --admin-series-5:#be123c;
   --admin-grid:#e2e8f0; --admin-axis-text:#64748b;
-  --admin-overlay:rgb(9 16 27 / .64); --admin-shadow:0 1px 2px rgb(15 23 42 / .06); --admin-radius:8px;
+  /* v2：圆角放大一档 8→12（现代感核心）；阴影改双层柔和（近层 1px 锚定 + 远层 16px 氛围）。 */
+  --admin-overlay:rgb(9 16 27 / .64); --admin-shadow:0 1px 2px rgb(15 23 42 / .04), 0 4px 16px rgb(15 23 42 / .06); --admin-radius:12px;
+  /* 交互面板 hover 阴影（筛选卡片质感升级，由 --admin-ink 派生，禁止页面硬编码）；v2 双层并加深一档。 */
+  --admin-shadow-hover:0 1px 2px rgb(15 23 42 / .06), 0 8px 24px rgb(15 23 42 / .14);
+  /* 分段控件选中项专用：单层近影（在 subtle 槽内比卡片 --admin-shadow 更聚，白底片才能浮起）。 */
+  --admin-shadow-rest:0 1px 2px rgb(15 23 42 / .1);
   /* 密度五档（4/8/12/16/20）：所有间距只允许落到这五档，禁止 24px 以上空带。 */
   --admin-space-1:4px; --admin-space-2:8px; --admin-space-3:12px; --admin-space-4:16px; --admin-space-5:20px;
   color-scheme:light; min-height:100vh; color:var(--admin-ink); background:var(--admin-bg);
@@ -31,15 +37,16 @@
 }
 .admin-root *, .admin-root *::before, .admin-root *::after { box-sizing:border-box; }
 /* ===== 按钮三级体系：primary 实底 / secondary 透明无描边 / danger 实底；统一 32px 高 ===== */
-.admin-root .admin-button { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:32px; padding:5px 12px; border:1px solid transparent; border-radius:var(--admin-radius); background:transparent; color:var(--admin-ink); font:inherit; font-weight:500; cursor:pointer; transition:background-color 150ms,color 150ms,border-color 150ms; }
+/* 默认（次级）按钮：白底 + 浅描边 + ink 文字——所有未显式声明变体的按钮统一此观感，不再是裸文本。 */
+.admin-root .admin-button { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:32px; padding:5px 12px; border:1px solid var(--admin-border); border-radius:var(--admin-radius); background:var(--admin-surface); color:var(--admin-ink); font:inherit; font-weight:500; cursor:pointer; transition:background-color 150ms,color 150ms,border-color 150ms; }
 .admin-root .admin-button:hover:not(:disabled) { background:var(--admin-subtle); }
-.admin-root .admin-button--primary { background:var(--admin-primary); color:#fff; }
+.admin-root .admin-button--primary { background:var(--admin-primary); border-color:transparent; color:#fff; }
 .admin-root .admin-button--primary:hover:not(:disabled) { background:var(--admin-primary-hover); }
-.admin-root .admin-button--danger { background:var(--admin-danger); color:#fff; }
+.admin-root .admin-button--danger { background:var(--admin-danger); border-color:transparent; color:#fff; }
 .admin-root .admin-button--danger:hover:not(:disabled) { background:var(--admin-danger); color:#fff; filter:brightness(.92); }
-.admin-root .admin-button--danger-quiet { background:transparent; color:var(--admin-danger); }
+.admin-root .admin-button--danger-quiet { background:transparent; border-color:transparent; color:var(--admin-danger); }
 .admin-root .admin-button--danger-quiet:hover:not(:disabled) { background:var(--admin-danger-soft); color:var(--admin-danger); }
-.admin-root .admin-button--ghost { background:transparent; color:var(--admin-muted); }
+.admin-root .admin-button--ghost { background:transparent; border-color:transparent; color:var(--admin-muted); }
 .admin-root .admin-button--ghost:hover:not(:disabled) { background:var(--admin-subtle); color:var(--admin-ink); }
 .admin-root .admin-button--icon { width:32px; flex-shrink:0; padding:4px; }
 .admin-root .admin-button:disabled { opacity:.55; cursor:not-allowed; }
@@ -72,16 +79,21 @@
 .admin-root .admin-nav-group h2 { margin:0 12px 4px; padding:4px 12px; border-left:2px solid rgb(99 102 241 / .55); margin-left:10px; font-size:11px; font-weight:600; letter-spacing:.06em; color:#7c8da6; }
 .admin-root .admin-nav-item { position:relative; display:flex; align-items:center; gap:12px; min-height:32px; width:100%; padding:6px 12px; margin:1px 0; border:0; border-radius:var(--admin-radius); background:transparent; color:#c3cede; text-align:left; cursor:pointer; transition:color 150ms; }
 .admin-root .admin-nav-item svg { width:18px; height:18px; color:#8ea0b8; }
-.admin-root .admin-nav-item:hover { color:#fff; }
+/* v2：导航项 hover 内嵌 6% 白底、active 内嵌 10% 白底色块（3px 主色指示条保留）。 */
+.admin-root .admin-nav-item:hover { color:#fff; background:rgb(255 255 255 / .06); }
 .admin-root .admin-nav-item:hover svg { color:#c3cede; }
-.admin-root .admin-nav-item[aria-current='page'] { color:#a5b4fc; font-weight:600; }
+.admin-root .admin-nav-item[aria-current='page'] { color:#a5b4fc; font-weight:600; background:rgb(255 255 255 / .1); }
 .admin-root .admin-nav-item[aria-current='page']::before { content:''; position:absolute; left:-12px; top:6px; bottom:6px; width:3px; border-radius:2px; background:var(--admin-primary); }
 .admin-root .admin-nav-item[aria-current='page'] svg { color:#a5b4fc; }
 .admin-root .admin-nav-item:focus-visible { outline-color:#a5b4fc; }
 .admin-root .admin-sidebar-footer { border-top:1px solid #1e293b; padding:12px; }
-.admin-root .admin-sidebar-footer .admin-button { color:#c3cede; }
+/* 深色侧栏内的按钮不套用浅色描边默认样式（保持透明融入侧栏）。 */
+.admin-root .admin-sidebar-footer .admin-button { background:transparent; border-color:transparent; color:#c3cede; }
+.admin-root .admin-sidebar .admin-button { background:transparent; border-color:transparent; }
 .admin-root .admin-sidebar-footer .admin-button:hover:not(:disabled) { color:#fff; }
-.admin-root .admin-layout { margin-left:224px; }
+/* 固定视口外壳：页面高度锁死在一屏（100vh），超出部分只在 .admin-main 内部滚动——
+   侧栏与顶栏恒定可见，数据再长也不把页面撑破（管理台标准布局）。 */
+.admin-root .admin-layout { margin-left:224px; height:100vh; display:flex; flex-direction:column; overflow:hidden; }
 .admin-root .admin-header { position:sticky; top:0; z-index:15; display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:48px; padding:6px 16px; border-bottom:1px solid var(--admin-border); background:var(--admin-surface); }
 .admin-root .admin-header-title { display:flex; align-items:center; gap:12px; min-width:0; }
 .admin-root .admin-header-title > div { min-width:0; }
@@ -95,9 +107,9 @@
 .admin-root .admin-account-session i { width:6px; height:6px; border-radius:50%; background:var(--admin-success); }
 .admin-root .admin-account-name { max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
 .admin-root .admin-mobile-menu { display:none; }
-.admin-root .admin-main { max-width:1680px; margin:auto; padding:12px 16px 20px; }
+.admin-root .admin-main { flex:1 1 auto; width:100%; max-width:1680px; margin:0 auto; overflow-y:auto; padding:16px 20px 24px; }
 .admin-root .admin-toolbar { display:flex; justify-content:space-between; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:8px; }
-.admin-root .admin-toolbar-copy { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; color:var(--admin-muted); flex:1 1 220px; min-width:0; }
+.admin-root .admin-toolbar-copy { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 12px; color:var(--admin-muted); flex:1 1 220px; min-width:0; }
 .admin-root .admin-toolbar-copy h2 { color:var(--admin-ink); margin:0; font-size:16px; font-weight:600; letter-spacing:-.01em; }
 /* 页头密度：板块描述/说明文案整行删除（只留标题 + 右侧动作按钮）。
    注意：display:none 只覆盖 toolbar-copy 内的静态描述 <p>；
@@ -163,7 +175,7 @@
 
 /* 时间范围切换（右上角分段控件，32px 高、8px 圆角） */
 .admin-root .admin-dash-range { display:inline-flex; gap:4px; padding:2px; border:1px solid var(--admin-border); border-radius:var(--admin-radius); background:var(--admin-subtle); }
-.admin-root .admin-dash-range-item { min-height:28px; padding:0 12px; border:0; border-radius:6px; background:transparent; color:var(--admin-muted); font:inherit; font-size:13px; cursor:pointer; }
+.admin-root .admin-dash-range-item { min-height:28px; padding:0 12px; border:0; border-radius:8px; background:transparent; color:var(--admin-muted); font:inherit; font-size:13px; cursor:pointer; }
 .admin-root .admin-dash-range-item[aria-pressed='true'] { background:var(--admin-surface); color:var(--admin-primary); font-weight:600; box-shadow:var(--admin-shadow); }
 .admin-root .admin-dash-range-item:focus-visible { outline:2px solid var(--admin-primary); outline-offset:1px; }
 
@@ -372,31 +384,25 @@
 /* ===== Stage 2 surfaces: 用户与会员 ===== */
 .admin-root .admin-module:has(> .admin-users-roles) { background:transparent; color:var(--admin-ink); color-scheme:inherit; border:0; padding:0; }
 .admin-root .admin-users-roles { color:var(--admin-ink); }
-.admin-root .admin-stage-panel { padding:10px 12px; background:var(--admin-surface); color:var(--admin-ink); border:0; border-radius:var(--admin-radius); box-shadow:var(--admin-shadow); margin-bottom:12px; }
+/* v2：卡片内距 10/12 → 18/20（shadcn 卡片呼吸感核心），模块间距 12 → 16。 */
+.admin-root .admin-stage-panel { padding:18px 20px; background:var(--admin-surface); color:var(--admin-ink); border:0; border-radius:var(--admin-radius); box-shadow:var(--admin-shadow); margin-bottom:16px; }
 .admin-root .admin-stage-panel > :last-child { margin-bottom:0; }
 .admin-root .admin-users-roles label, .admin-root .admin-user-drawer label { display:grid; gap:6px; color:var(--admin-muted); font-size:12px; }
 .admin-root .admin-users-roles input:not([type=checkbox]), .admin-root .admin-users-roles select, .admin-root .admin-users-roles textarea,
 .admin-root .admin-user-drawer input:not([type=checkbox]), .admin-root .admin-user-drawer select, .admin-root .admin-user-drawer textarea { min-width:0; width:100%; min-height:32px; padding:6px 10px; color:var(--admin-ink); background:var(--admin-surface); border:1px solid var(--admin-border); border-radius:var(--admin-radius); font:inherit; font-size:14px; }
 .admin-root .admin-users-roles :is(input,select,textarea):focus-visible, .admin-root .admin-user-drawer :is(input,select,textarea):focus-visible { outline:2px solid var(--admin-primary); outline-offset:2px; }
 .admin-root .admin-users-roles :is(input,select,textarea):disabled, .admin-root .admin-user-drawer :is(input,select,textarea):disabled { opacity:.65; }
-/* 筛选区：全部控件 + 重置一行排布；搜索框限宽 320px（不再占满整行）；
-   "更多筛选"收起时内联在行尾，展开时独占整行。 */
-.admin-root .admin-user-filters { display:flex; flex-wrap:wrap; align-items:end; gap:8px; }
-.admin-root .admin-user-filters > label { flex:0 1 auto; }
-.admin-root .admin-user-filters > label:first-child { flex:0 1 320px; min-width:200px; }
-.admin-root .admin-more-filters { flex:0 0 auto; }
-.admin-root .admin-more-filters[open] { flex-basis:100%; }
-.admin-root .admin-more-filters summary { display:flex; align-items:center; gap:4px; min-height:32px; width:fit-content; color:var(--admin-muted); font-size:13px; cursor:pointer; }
-.admin-root .admin-more-filters summary:hover { color:var(--admin-ink); }
-.admin-root .admin-more-filters summary:focus-visible { outline:2px solid var(--admin-primary); outline-offset:2px; }
-.admin-root .admin-more-filters-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; padding-top:8px; }
+/* 筛选区（用户查询）：高级筛选字段常驻显示（"更多筛选"折叠开关已按反馈移除）；
+   布局细节统一由文件末尾「筛选卡片 v2」规则组管理。 */
+.admin-root .admin-user-filters > .admin-more-filters-grid { flex:0 0 100%; }
 .admin-root .admin-filter-actions, .admin-root .admin-pagination > div { display:flex; gap:8px; }
 .admin-root .admin-result-caption, .admin-root .admin-stage-footnote { color:var(--admin-muted); font-size:12px; margin:0 0 8px; }
 .admin-root .admin-stage-footnote { margin-top:8px; }
-/* 表格：行分隔 1px（唯一 border 用途），36px 基线行高（td 上下 7px），无斑马纹。 */
+/* 表格：行分隔 1px（唯一 border 用途），~41px 基线行高（td 上下 10px），无斑马纹。
+   v2 表头精致化：去灰底改透明，11px faint 小号大写感（letter-spacing，中文不做 uppercase），padding 放宽。 */
 .admin-root .admin-stage-table { width:100%; border-collapse:collapse; text-align:left; font-size:13px; font-variant-numeric:tabular-nums; }
-.admin-root .admin-stage-table th { color:var(--admin-muted); font-weight:500; padding:6px 10px; border-bottom:1px solid var(--admin-border); background:var(--admin-subtle); white-space:nowrap; font-size:12px; font-weight:600; }
-.admin-root .admin-stage-table td { padding:7px 10px; border-bottom:1px solid var(--admin-border); vertical-align:middle; overflow-wrap:anywhere; }
+.admin-root .admin-stage-table th { color:var(--admin-faint); font-weight:600; padding:10px 12px; border-bottom:1px solid var(--admin-border); background:transparent; white-space:nowrap; font-size:11px; letter-spacing:.02em; }
+.admin-root .admin-stage-table td { padding:10px 12px; border-bottom:1px solid var(--admin-border); vertical-align:middle; overflow-wrap:anywhere; }
 .admin-root .admin-stage-table tbody tr:last-child td { border-bottom:0; }
 .admin-root .admin-stage-table tbody tr:hover { background:var(--admin-subtle); }
 .admin-root .admin-stage-table strong, .admin-root .admin-card-membership small { display:block; }
@@ -458,9 +464,9 @@
 .admin-root .admin-success-message { color:var(--admin-success); background:var(--admin-success-soft); border-radius:var(--admin-radius); padding:12px; }
 .admin-root .admin-reset-entry { margin-top:16px; }
 .admin-root .admin-reset-password-value { padding:12px; border:1px solid var(--admin-border); border-radius:var(--admin-radius); background:var(--admin-surface); font-size:18px; user-select:all; }
-@media (max-width:1100px) { .admin-root .admin-user-filters > label { flex:1 1 40%; } .admin-root .admin-user-filters > label:first-child { flex:1 1 100%; } .admin-root .admin-more-filters-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
 @media (max-width:900px) { .admin-root .admin-users-table-wrap { display:none; } .admin-root .admin-user-cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; } }
-@media (max-width:639px) { .admin-root .admin-stage-panel { padding:10px 12px; } .admin-root .admin-user-cards, .admin-root .admin-form-grid { grid-template-columns:minmax(0,1fr); } .admin-root .admin-user-filters > label { flex:1 1 100%; } .admin-root .admin-more-filters-grid { grid-template-columns:minmax(0,1fr); } .admin-root .admin-detail-facts { gap:8px; } .admin-root .admin-user-results { padding:10px 12px; } }
+@media (max-width:639px) { .admin-root .admin-stage-panel { padding:18px 20px; } .admin-root .admin-user-cards, .admin-root .admin-form-grid { grid-template-columns:minmax(0,1fr); } .admin-root .admin-detail-facts { gap:8px; } .admin-root .admin-user-results { padding:10px 12px; } }
 .admin-root .admin-roles-layout { display:grid; grid-template-columns:220px minmax(0,1fr); gap:12px; }
 .admin-root .admin-role-list h2 { margin:0 0 8px; font-size:16px; font-weight:600; }
 .admin-root .admin-role-choice small { word-break:keep-all; }
@@ -591,8 +597,8 @@
 .admin-root .admin-frozen-text { margin:0; padding:10px 12px; border-radius:var(--admin-radius); background:var(--admin-subtle); color:var(--admin-muted); font-size:12px; }
 .admin-root .admin-final-diff pre { padding:12px; background:var(--admin-subtle); border-radius:var(--admin-radius); white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.6 ui-monospace,Consolas,monospace; max-height:220px; overflow:auto; }
 .admin-root .admin-final-modules table { width:100%; border-collapse:collapse; font-size:13px; color:var(--admin-ink); }
-.admin-root .admin-final-modules table th { text-align:left; padding:6px 10px; border-bottom:1px solid var(--admin-border); background:var(--admin-subtle); color:var(--admin-muted); font-weight:500; }
-.admin-root .admin-final-modules table td { padding:7px 10px; border-bottom:1px solid var(--admin-border); vertical-align:middle; }
+.admin-root .admin-final-modules table th { text-align:left; padding:10px 12px; border-bottom:1px solid var(--admin-border); background:transparent; color:var(--admin-faint); font-weight:600; font-size:11px; letter-spacing:.02em; }
+.admin-root .admin-final-modules table td { padding:10px 12px; border-bottom:1px solid var(--admin-border); vertical-align:middle; }
 .admin-root .admin-final-modules table tr:last-child td { border-bottom:0; }
 .admin-root .admin-final-modules .admin-toolbar { margin-bottom:8px; }
 .admin-root .admin-final-modules section { min-width:0; }
@@ -613,7 +619,8 @@
    页头密度：板块级 description/info 文案由 .admin-toolbar-copy p { display:none } 全局移除，
    不再渲染整行说明。 */
 .admin-root :is(.admin-main,.admin-layout,.admin-toolbar-copy,.admin-stage-panel,.admin-toolbar-actions,.admin-filter-actions) { min-width:0; }
-.admin-root .admin-toolbar { gap:8px; margin-bottom:8px; align-items:center; flex-wrap:wrap; }
+/* v2 留白节奏：面板标题区（AdminToolbar）加内距与底部留白，标题与内容呼吸感分离。 */
+.admin-root .admin-toolbar { gap:8px; margin-bottom:12px; align-items:center; flex-wrap:wrap; padding:2px 0 4px; }
 .admin-root .admin-filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:8px; align-items:end; }
 .admin-root :is(.admin-filters,.admin-user-filters,.admin-code-filters,.admin-log-filters,.admin-code-generation,.admin-community-filters) > * { min-width:0; }
 .admin-root .admin-field { display:grid; gap:6px; min-width:0; color:var(--admin-muted); font-size:12px; }
@@ -623,10 +630,13 @@
 .admin-root :is(input,select,textarea):focus-visible { outline:2px solid var(--admin-primary); outline-offset:2px; }
 .admin-root :is(.admin-filter-actions,.admin-pagination > div) { flex-wrap:wrap; }
 /* 分段控件按内容宽度收起来。 */
-.admin-root .admin-module-tabs { width:fit-content; max-width:100%; gap:4px; padding:4px; border:1px solid var(--admin-border); border-radius:8px; background:var(--admin-subtle); align-items:stretch; }
-.admin-root .admin-module-tabs .admin-button { flex:0 1 auto; padding-inline:18px; border-color:transparent; background:transparent; color:var(--admin-muted); }
-.admin-root .admin-module-tabs .admin-button[aria-pressed=true] { color:var(--admin-primary); background:var(--admin-surface); box-shadow:var(--admin-shadow); font-weight:600; }
-.admin-root .admin-stage-table th { padding:6px 10px; }
+/* v2 分段控件（Linear/Notion 范式）：subtle 槽 + 选中项白底浮起，容器无描边。
+   三处共用一套：RunLogsViewer 日志来源 / AdminLogsCodes 功能开关与系统参数 / ErrorEventsPanel 处理状态。 */
+.admin-root .admin-module-tabs { width:fit-content; max-width:100%; gap:2px; padding:3px; border-radius:10px; background:var(--admin-subtle); align-items:stretch; }
+.admin-root .admin-module-tabs .admin-button { flex:0 1 auto; padding-inline:18px; border:0; background:transparent; color:var(--admin-muted); border-radius:8px; font-weight:500; }
+.admin-root .admin-module-tabs .admin-button:hover:not(:disabled) { background:transparent; color:var(--admin-ink); }
+.admin-root .admin-module-tabs .admin-button[aria-pressed=true] { color:var(--admin-ink); background:var(--admin-surface); box-shadow:var(--admin-shadow-rest); font-weight:600; border:0; }
+.admin-root .admin-stage-table th { padding:10px 12px; }
 .admin-root .admin-button { max-width:100%; overflow-wrap:anywhere; }
 /* Portal roots receive the same theme outside clipped or transformed containers. */
 .admin-root.admin-portal-root { min-height:0; }
@@ -660,7 +670,7 @@
   .admin-root .admin-header { min-height:80px; padding:12px 8px; }
   .admin-root .admin-main { padding:16px 12px; }
   .admin-root .admin-module { padding:0; }
-  .admin-root .admin-stage-panel { padding:10px 12px; }
+  .admin-root .admin-stage-panel { padding:18px 20px; }
   .admin-root .admin-toolbar-copy { flex-basis:auto; }
   .admin-root .admin-toolbar-actions { width:100%; }
   .admin-root .admin-filters { grid-template-columns:minmax(0,1fr); }
@@ -681,20 +691,20 @@
   .admin-root .admin-code-filters > :last-child,
   .admin-root .admin-log-filters > :last-child { grid-column:1 / -1; }
   .admin-root .admin-user-filters > label:first-child,
-  .admin-root .admin-user-filters > .admin-more-filters { flex-basis:100%; }
   .admin-root .admin-code-generation { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
   .admin-root .admin-code-generation > :last-child { grid-column:1 / -1; }
 }
 
-/* ===== 共享表格（批次 5）：表头吸顶 + 数字列右对齐 + 操作列固定 ===== */
-.admin-root .admin-data-table thead th { position:sticky; top:0; z-index:1; }
+/* ===== 共享表格（批次 5）：表头吸顶 + 数字列右对齐 + 操作列固定 =====
+   v2：stage-table th 改透明后，吸顶表头必须自带白底，否则滚动行会从表头下透出。 */
+.admin-root .admin-data-table thead th { position:sticky; top:0; z-index:1; background:var(--admin-surface); }
 .admin-root .admin-data-table .admin-col--right { text-align:right; }
 .admin-root .admin-data-table .admin-col--center { text-align:center; }
 .admin-root .admin-data-table .admin-col--numeric { font-variant-numeric:tabular-nums; }
 .admin-root .admin-data-table .admin-col--select { width:36px; text-align:center; }
 .admin-root .admin-data-table .admin-col--select input { width:16px; height:16px; accent-color:var(--admin-primary); }
 .admin-root .admin-data-table .admin-col--sticky-right { position:sticky; right:0; z-index:2; background:var(--admin-surface); box-shadow:-10px 0 14px -12px rgb(15 23 42 / .4); }
-.admin-root .admin-data-table thead .admin-col--sticky-right { background:var(--admin-subtle); z-index:3; }
+.admin-root .admin-data-table thead .admin-col--sticky-right { background:var(--admin-surface); z-index:3; }
 .admin-root .admin-data-table tbody tr:hover .admin-col--sticky-right { background:var(--admin-subtle); }
 /* 共享筛选栏：右主操作靠右；结果计数行弱化。 */
 .admin-root .admin-filterbar-actions { display:flex; flex-wrap:wrap; align-items:end; gap:8px; justify-self:end; }
@@ -742,7 +752,7 @@
    选择器放在文件末尾以覆盖各模块的 :is(input,select,textarea) 规则；checkbox/radio 不参与。 ===== */
 .admin-root input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
 .admin-root textarea,
-.admin-root select:not([multiple]) { background-color:var(--admin-surface); border:1px solid #E2E8F0; border-radius:8px; transition:border-color 150ms,box-shadow 150ms; }
+.admin-root select:not([multiple]) { background-color:var(--admin-surface); border:1px solid #E2E8F0; border-radius:var(--admin-radius); transition:border-color 150ms,box-shadow 150ms; }
 .admin-root :is(input,textarea)::placeholder { color:var(--admin-faint); opacity:1; }
 .admin-root input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):hover:not(:disabled),
 .admin-root textarea:hover:not(:disabled),
@@ -763,7 +773,7 @@
 }
 
 /* ===== 批次 A：统一 CSV 导出入口（8 类）与配置回滚按钮。 ===== */
-.admin-root .admin-csv-entry { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; padding:10px 12px; margin-bottom:12px; border:1px dashed var(--admin-border); border-radius:var(--admin-radius); background:var(--admin-subtle); }
+.admin-root .admin-csv-entry { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; padding:10px 12px; margin-bottom:16px; border:1px dashed var(--admin-border); border-radius:var(--admin-radius); background:var(--admin-subtle); }
 .admin-root .admin-csv-entry-note { color:var(--admin-muted); font-size:12px; }
 .admin-root .admin-csv-entry-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
 .admin-root .admin-csv-export { display:inline-flex; align-items:center; gap:6px; }
@@ -822,3 +832,66 @@
   /* 审核队列移动端保留表格（勾选 + 批量操作必须可用）：容器横滑吸收表宽。 */
   .admin-root .admin-queue-table-wrap { display:block !important; }
 }
+
+/* ===== 筛选卡片 v2（全站统一）：FilterBar 根类与页级筛选容器共用同一套视觉。
+   容器：flex-wrap 字段流（替换旧 grid 布局），actions 推到行尾；
+   字段：标签在控件左侧（水平排列），控件统一 180px×36px（以日期控件为基准全站同尺寸）；
+   窄屏：字段两列，首字段与 actions 整行。放在文件末尾以覆盖旧 grid/display 规则。 ===== */
+.admin-root :is(.admin-filterbar, .admin-user-filters, .admin-log-filters, .admin-code-filters, .admin-community-filters) {
+  display:flex; flex-wrap:nowrap; align-items:center; gap:12px 16px;
+  padding:18px 20px; margin:0 0 16px;
+}
+.admin-root :is(.admin-filterbar, .admin-user-filters, .admin-log-filters, .admin-code-filters, .admin-community-filters) > label {
+  display:flex; align-items:center; gap:8px; flex:0 1 auto; min-width:0; margin:0;
+  color:var(--admin-muted); font-size:12px; font-weight:500; white-space:nowrap;
+}
+/* 控件统一尺寸：宽度对齐日期控件（180px），高度统一 36px（文本/日期/下拉完全等大）。 */
+.admin-root :is(.admin-filterbar, .admin-user-filters, .admin-log-filters, .admin-code-filters, .admin-community-filters) > label :is(input,select) { width:100%; min-width:0; height:36px; }
+.admin-root :is(.admin-filterbar, .admin-user-filters, .admin-log-filters, .admin-code-filters, .admin-community-filters) > label > :is(input,select),
+.admin-root :is(.admin-filterbar, .admin-user-filters, .admin-log-filters, .admin-code-filters, .admin-community-filters) > label > .admin-filter-search { width:180px; flex:0 1 180px; }
+/* 主操作区推到卡片行尾：不可收缩（flex-shrink:0），空间不足时由输入框等比缩窄而非按钮换行。 */
+.admin-root :is(.admin-filterbar, .admin-user-filters, .admin-log-filters, .admin-code-filters, .admin-community-filters) > :is(.admin-filterbar-actions, .admin-filter-actions) { margin-left:auto; flex-shrink:0; min-width:fit-content; }
+/* ≤1099px 容器恢复换行（nowrap 只服务桌面宽屏的单行筛选栏）；≤767px 走两列流式。 */
+@media (max-width:1099px) {
+  .admin-root :is(.admin-filterbar, .admin-user-filters, .admin-log-filters, .admin-code-filters, .admin-community-filters) { flex-wrap:wrap; }
+}
+@media (max-width:767px) {
+  .admin-root :is(.admin-filterbar, .admin-user-filters, .admin-log-filters, .admin-code-filters, .admin-community-filters) { flex-wrap:wrap; }
+  .admin-root :is(.admin-filterbar, .admin-user-filters, .admin-log-filters, .admin-code-filters, .admin-community-filters) > label { flex:1 1 calc(50% - 8px); }
+  .admin-root :is(.admin-filterbar, .admin-user-filters, .admin-log-filters, .admin-code-filters, .admin-community-filters) > label > :is(input,select),
+  .admin-root :is(.admin-filterbar, .admin-user-filters, .admin-log-filters, .admin-code-filters, .admin-community-filters) > label > .admin-filter-search { flex:1 1 120px; width:auto; min-width:0; }
+  .admin-root :is(.admin-filterbar, .admin-user-filters, .admin-log-filters, .admin-code-filters, .admin-community-filters) > :is(.admin-filterbar-actions, .admin-filter-actions) { flex-basis:100%; margin-left:0; }
+}
+/* 更多筛选展开区：内部字段沿用「标签左置 + 180px 控件」的统一规格；
+   网格列宽随内容（264px 定列、靠左排布），替换旧 1fr 拉散布局——字段间距均匀、不再满行乱飘。 */
+.admin-root .admin-more-filters-grid { display:grid; grid-template-columns:repeat(auto-fill, 252px); gap:8px 16px; justify-content:start; }
+.admin-root .admin-more-filters-grid > label {
+  display:flex; align-items:center; gap:8px; min-width:0; margin:0;
+  color:var(--admin-muted); font-size:12px; font-weight:500; white-space:nowrap;
+}
+.admin-root .admin-more-filters-grid > label > :is(input,select) { width:180px; flex:0 1 180px; min-width:0; height:36px; }
+/* 用户查询页的高级筛选字段常驻独占整行，容器始终允许换行；其余页面保持单行筛选栏。 */
+.admin-root .admin-user-filters { flex-wrap:wrap; }
+
+/* ===== 筛选质感 v3（参考 Linear / Stripe Dashboard / Vercel / Ant Design 的现代后台筛选栏范式）=====
+   设计意图（三处克制升级，均不改变数据流与布局骨架）：
+   ① 搜索输入框（FilterSearchInput 包装）：内置左侧 16px muted 色 Search 图标 +
+      有值时右侧 24px 幽灵清空按钮——Linear/Stripe 搜索框的标准构成；
+      清空按钮 onMouseDown 不抢焦点，点击后焦点留在输入框。
+   ② 原生 date input 各浏览器观感不一：统一 min-height:36px 与其他筛选字段同高（不引入日期库）。
+   ③ 筛选卡片与表格区的微妙区分：保持白底，hover 时阴影由 --admin-shadow 升到
+      --admin-shadow-hover（Linear 交互面板的「悬浮反馈」范式），静态观感零变化。 ===== */
+/* ① 搜索框：图标定位 + 原生清空按钮；输入框预留左右内边距给图标/按钮。 */
+.admin-root .admin-filter-search { position:relative; display:flex; align-items:center; width:100%; min-width:0; }
+.admin-root .admin-filter-search input { width:100%; min-width:0; min-height:36px; padding-left:32px; }
+.admin-root .admin-filter-search input:not(:placeholder-shown) { padding-right:32px; }
+.admin-root .admin-filter-search-icon { position:absolute; left:10px; width:16px; height:16px; color:var(--admin-muted); pointer-events:none; }
+.admin-root .admin-filter-search-clear { position:absolute; right:4px; display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; padding:0; border:0; border-radius:999px; background:transparent; color:var(--admin-muted); cursor:pointer; transition:background-color 150ms,color 150ms; }
+.admin-root .admin-filter-search-clear:hover { background:var(--admin-subtle); color:var(--admin-ink); }
+.admin-root .admin-filter-search-clear:focus-visible { outline:2px solid var(--admin-primary); outline-offset:1px; }
+.admin-root .admin-filter-search-clear svg { width:12px; height:12px; }
+/* ② 日期字段高度对齐（placeholder-shown 不适用，直接按类型收敛到筛选控件基准 36px）。 */
+.admin-root input[type='date'] { min-height:36px; }
+/* ③ 筛选卡片 hover 阴影反馈；过渡走既有 150ms 节奏。 */
+.admin-root :is(.admin-filterbar, .admin-user-filters, .admin-log-filters, .admin-code-filters, .admin-community-filters) { transition:box-shadow 150ms; }
+.admin-root :is(.admin-filterbar, .admin-user-filters, .admin-log-filters, .admin-code-filters, .admin-community-filters):hover { box-shadow:var(--admin-shadow-hover); }

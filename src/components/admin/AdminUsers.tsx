@@ -11,6 +11,8 @@ import { adminPageCount, createFilterDebounce } from './adminPresentation';
 import { AdminBadge, AdminButton, AdminConfirmDialog, AdminDrawer, AdminEmptyState, AdminErrorState, AdminLoading, AdminToolbar } from './AdminPrimitives';
 import { AdminDataTable, type AdminDataTableColumn } from './shared/AdminDataTable';
 import { AdminPagination } from './shared/AdminPagination';
+import { FilterBar } from './shared/FilterBar';
+import { FilterSearchInput } from './shared/FilterSearchInput';
 import {
   LatestRequest, buildUserBatchBody, userOverview, dateText, emptyUserQuery, memberLabel, membershipDraft,
   membershipPresentation, membershipProposal, parseBatchOutcome, requestError, returnedExpiry, toggleUserSort,
@@ -180,15 +182,14 @@ function AdminUsersForAccount({ request }: { request: AdminRequest; key?: string
   ];
   return <section className="admin-users-page">
     <AdminToolbar actions={<><CsvExportButton type="users" label="导出用户 CSV" disabled={loading || batchBusy} /><AdminButton onClick={() => void load()} busy={loading}>刷新列表</AdminButton></>} />
-    <div className="admin-stage-panel admin-user-filters" role="search" aria-label="用户查询">
-      <label>搜索用户<input value={draft.search} maxLength={120} onChange={event => setDraft(current => ({ ...current, search: event.target.value }))} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); if (!loading) apply(); } }} placeholder="昵称、邮箱或 UID" /></label>
+    <FilterBar label="用户查询" className="admin-stage-panel admin-user-filters"
+      filters={<>
+      <label>搜索用户<FilterSearchInput value={draft.search} maxLength={120} onChange={event => setDraft(current => ({ ...current, search: event.target.value }))} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); if (!loading) apply(); } }} placeholder="昵称、邮箱或 UID" /></label>
       <label>账号状态<select aria-label="账号状态筛选" value={draft.status} onChange={event => setDraft(current => ({ ...current, status: event.target.value as UserStatus }))}><option value="all">所有状态</option><option value="active">正常</option><option value="suspended">暂停</option><option value="banned">封禁</option></select></label>
       <label>用户标签<select aria-label="用户标签筛选" value={draft.tag} onChange={event => setDraft(current => ({ ...current, tag: event.target.value }))}><option value="">所有标签</option>{tags.map(tag => <option key={tag.id} value={tag.key}>{tag.displayName}</option>)}</select></label>
       <label>角色<select data-filter-role aria-label="角色筛选" value={draft.role} onChange={event => setDraft(current => ({ ...current, role: event.target.value as UserQuery['role'] }))}><option value="">所有角色</option><option value="user">普通用户</option><option value="admin">管理员</option></select></label>
-      <div className="admin-filter-actions"><AdminButton data-users-reset disabled={loading} onClick={reset}>重置</AdminButton></div>
-      <details className="admin-more-filters" data-more-filters>
-        <summary>更多筛选</summary>
-        <div className="admin-more-filters-grid">
+      
+      <div className="admin-more-filters-grid" data-more-filters>
           <label>会员字段<select data-filter-vip aria-label="VIP 字段筛选" value={draft.vip} onChange={event => setDraft(current => ({ ...current, vip: event.target.value as UserQuery['vip'] }))}><option value="">全部（is_vip）</option><option value="true">is_vip 开</option><option value="false">is_vip 关</option></select></label>
           <label>付费级别<select data-filter-member-type aria-label="付费级别筛选" value={draft.memberType} onChange={event => setDraft(current => ({ ...current, memberType: event.target.value as UserQuery['memberType'] }))}><option value="">所有级别</option><option value="0">免费</option><option value="1">VIP</option><option value="2">商家 Pro</option></select></label>
           <label>注册起<input data-filter-registered-from type="date" aria-label="注册开始日期" value={draft.registeredFrom} onChange={event => setDraft(current => ({ ...current, registeredFrom: event.target.value }))} /></label>
@@ -196,8 +197,8 @@ function AdminUsersForAccount({ request }: { request: AdminRequest; key?: string
           <label>排序字段<select data-filter-sort-by aria-label="排序字段" value={draft.sortBy} onChange={event => setDraft(current => ({ ...current, sortBy: event.target.value as UserSortBy }))}><option value="registered_at">注册时间</option><option value="credit_balance">可用积分</option></select></label>
           <label>排序方向<select data-filter-sort-dir aria-label="排序方向" value={draft.sortDir} onChange={event => setDraft(current => ({ ...current, sortDir: event.target.value as UserQuery['sortDir'] }))}><option value="desc">降序</option><option value="asc">升序</option></select></label>
         </div>
-      </details>
-    </div>
+</>}
+      actions={<><AdminButton data-users-reset disabled={loading} onClick={reset}>重置</AdminButton></>} />
     <BatchActionBar
       selectedCount={checked.size}
       disabled={batchBusy}

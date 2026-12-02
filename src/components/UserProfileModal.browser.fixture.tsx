@@ -68,6 +68,9 @@ probe.history = {
   }),
   deleteCloudExportedPatternAndLocal: track('cloudDelete', async (id) => { probe.records = probe.records.filter(value => value.id !== id); return true; }),
   markExportedPatternPublished: track('mark', async () => { if (probe.failure === 'mark') throw new Error('Local mark failed'); return null; }),
+  getTrashedPatterns: async () => [],
+  restoreTrashedPattern: async () => {},
+  purgeTrashedPattern: async () => {},
 };
 probe.community = {
   listFavoriteCommunityPosts: async () => ({ ok: true, data: { posts: [] } }),
@@ -241,7 +244,7 @@ export async function runLibraryChecks(width: number) {
   check(!buttons(profile()).some(value => value.textContent?.trim() === '删除本机副本'), 'deleted local copy no longer offered');
   await click('删除云端记录', profile()); await click('取消');
   check(count('cloudDelete') === cloudDeletes, 'cancel cloud deletion performs no deletion');
-  await click('删除云端记录', profile()); await click('确认删除');
+  await click('删除云端记录', profile()); await click('移入回收站');
   await waitFor(() => document.querySelectorAll('.profile-pattern-card').length === 0, 'cloud delete removes project');
   check(count('cloudDelete') === cloudDeletes + 1, 'explicit cloud deletion uses cloud-and-local operation');
 

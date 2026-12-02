@@ -31,9 +31,13 @@ vi.mock('../context/AuthContext', () => ({
   }),
 }));
 
-vi.mock('../utils/avatar', () => ({
-  uploadAvatar: mocks.uploadAvatar,
-}));
+vi.mock(import('../utils/avatar'), async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../utils/avatar')>();
+  return {
+    ...actual,
+    uploadAvatar: mocks.uploadAvatar,
+  };
+});
 
 const roots: Root[] = [];
 

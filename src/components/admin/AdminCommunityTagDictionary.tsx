@@ -4,6 +4,8 @@ import type { AdminRequest } from './adminRequest';
 import { AdminButton, AdminConfirmDialog, AdminErrorState, AdminToolbar } from './AdminPrimitives';
 import { AdminToast } from './shared/AdminToast';
 import { AdminStatusBadge } from './shared/StatusBadge';
+import { FilterBar } from './shared/FilterBar';
+import { FilterSearchInput } from './shared/FilterSearchInput';
 import { AdminDataTable, type AdminDataTableColumn } from './shared/AdminDataTable';
 import { EmptyState } from './shared/EmptyState';
 import { LoadingSkeleton } from './shared/LoadingSkeleton';
@@ -184,19 +186,20 @@ export function AdminCommunityTagDictionary({ request, initialItems }: { request
       <h2>标签字典</h2>
       <p>改展示名或隐藏标签即时生效；隐藏后前台发布器与筛选不再返回，存量帖子上的标签保留不回扫。</p>
     </AdminToolbar>
-    <div className="admin-stage-panel admin-log-filters" role="search" aria-label="标签字典筛选">
-      <label>搜索标签<input data-tag-search value={searchDraft} maxLength={50} placeholder="前缀匹配标签或展示名"
-        onChange={event => setSearchDraft(event.target.value)}
-        onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); setFilters({ q: searchDraft }); } }} /></label>
-      <label>排序<select data-tag-sort value={filters.sort} aria-label="标签排序"
-        onChange={event => setFilters({ sort: event.target.value })}>
-        {TAG_DICTIONARY_SORT_OPTIONS.map(option => <option key={option.value || 'default'} value={option.value}>{option.label}</option>)}
-      </select></label>
-      <div className="admin-filter-actions">
-        <AdminButton busy={loading} onClick={() => setFilters({ q: searchDraft })}>查询</AdminButton>
+    <FilterBar label="标签字典筛选" className="admin-stage-panel admin-log-filters"
+      filters={<>
+        <label>搜索标签<FilterSearchInput data-tag-search value={searchDraft} maxLength={50} placeholder="前缀匹配标签或展示名"
+          onChange={event => setSearchDraft(event.target.value)}
+          onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); setFilters({ q: searchDraft }); } }} /></label>
+        <label>排序<select data-tag-sort value={filters.sort} aria-label="标签排序"
+          onChange={event => setFilters({ sort: event.target.value })}>
+          {TAG_DICTIONARY_SORT_OPTIONS.map(option => <option key={option.value || 'default'} value={option.value}>{option.label}</option>)}
+        </select></label>
+      </>}
+      actions={<>
+        <AdminButton variant="primary" busy={loading} onClick={() => setFilters({ q: searchDraft })}>查询</AdminButton>
         <AdminButton disabled={loading || (!filters.q && !filters.sort)} onClick={() => { setSearchDraft(''); setFilters(tagDictionaryUrlDefaults); }}>重置</AdminButton>
-      </div>
-    </div>
+      </>} />
     {notice && <AdminToast message={notice} onDismiss={() => setNotice('')} />}
     {actionError && <AdminErrorState title="标签更新未完成" message={actionError} retry={() => void load()} busy={loading || savingTag !== null} />}
     {error && <AdminErrorState title="标签字典暂不可用" message={error} retry={() => void load()} busy={loading} />}

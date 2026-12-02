@@ -10,6 +10,7 @@ import {
   Loader2,
   Pencil,
   RefreshCw,
+  RotateCcw,
   Trash2,
   Check,
   Compass,
@@ -23,13 +24,17 @@ import {
   deleteLocalExportedPatternCopy,
   getExportedPatternPreview,
   getPatternProject,
+  getTrashedPatterns,
   getUserExportedPatterns,
   normalizePatternTitle,
   patternDeletionActions,
+  purgeTrashedPattern,
   requiresExplicitCloudBinding,
+  restoreTrashedPattern,
   retryPatternCloudSync,
   renameExportedPattern,
   type ExportedPatternRecord,
+  type TrashedPatternSummary,
 } from '../utils/patternHistory';
 import {
   setCommunityPostVisibility,
@@ -184,7 +189,7 @@ export const UserPatternsModal: React.FC<UserPatternsModalProps> = ({
   const [message, setMessage] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState('');
-  const [section, setSection] = useState<'library' | 'published'>('library');
+  const [section, setSection] = useState<'library' | 'published' | 'trash'>('library');
   const [publishTarget, setPublishTarget] = useState<ExportedPatternRecord | null>(null);
   const [publishTitle, setPublishTitle] = useState('');
   const [publishDescription, setPublishDescription] = useState('');
@@ -199,6 +204,11 @@ export const UserPatternsModal: React.FC<UserPatternsModalProps> = ({
   const [pendingDelete, setPendingDelete] = useState<{ record: ExportedPatternRecord; scope: 'local' | 'cloud' } | null>(null);
   const [deleteDialogError, setDeleteDialogError] = useState<string | null>(null);
   const [publicationDialogError, setPublicationDialogError] = useState<string | null>(null);
+  const [trashRecords, setTrashRecords] = useState<TrashedPatternSummary[]>([]);
+  const [trashLoading, setTrashLoading] = useState(false);
+  const [trashBusyId, setTrashBusyId] = useState<string | null>(null);
+  const [pendingPurge, setPendingPurge] = useState<TrashedPatternSummary | null>(null);
+  const [purgeDialogError, setPurgeDialogError] = useState<string | null>(null);
 
   const loadPatterns = async (): Promise<void> => {
     setLoading(true);
@@ -212,9 +222,29 @@ export const UserPatternsModal: React.FC<UserPatternsModalProps> = ({
     }
   };
 
+  const loadTrash = async (): Promise<void> => {
+    if (!currentUser) {
+      setTrashRecords([]);
+      return;
+    }
+    setTrashLoading(true);
+    setMessage(null);
+    try {
+      setTrashRecords(await getTrashedPatterns(currentUser.uid));
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : (isEn ? 'Unable to load the recycle bin.' : '无法读取回收站。'));
+    } finally {
+      setTrashLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (isOpen) void loadPatterns();
   }, [isOpen, currentUser?.uid]);
+
+  useEffect(() => {
+    if (isOpen && section === 'trash') void loadTrash();
+  }, [isOpen, section, currentUser?.uid]);
 
   const handleContinueEditing = async (record: ExportedPatternRecord): Promise<void> => {
     const request = ++editRequestRef.current;
@@ -283,12 +313,54 @@ export const UserPatternsModal: React.FC<UserPatternsModalProps> = ({
       await deleteCloudExportedPatternAndLocal(record.id, currentUser?.uid ?? null);
       await loadPatterns();
       setPendingDelete(null);
+      setMessage(isEn
+        ? 'Moved to the recycle bin. Restore it within 7 days from the Recycle Bin tab.'
+        : '已移入回收站，7 天内可在「回收站」标签页恢复。');
     } catch (error) {
       setDeleteDialogError(error instanceof Error ? error.message : (isEn ? 'Delete failed.' : '删除失败。'));
     } finally {
       setBusyId(null);
     }
   };
+
+  const handleRestoreTrash = async (item: TrashedPatternSummary): Promise<void> => {
+    if (!currentUser) return;
+    setTrashBusyId(item.id);
+    setMessage(null);
+    try {
+      await restoreTrashedPattern(item.id, currentUser.uid);
+      await loadTrash();
+      await loadPatterns();
+      setMessage(isEn
+        ? `Restored "${item.title}" to your library.`
+        : `「${item.title}」已恢复到我的图库。`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : (isEn ? 'Restore failed.' : '恢复失败。'));
+    } finally {
+      setTrashBusyId(null);
+    }
+  };
+
+  const handlePurgeTrash = async (item: TrashedPatternSummary): Promise<void> => {
+    if (!currentUser) return;
+    setTrashBusyId(item.id);
+    setPurgeDialogError(null);
+    try {
+      await purgeTrashedPattern(item.id, currentUser.uid);
+      setPendingPurge(null);
+      await loadTrash();
+      setMessage(isEn
+        ? `Permanently deleted "${item.title}".`
+        : `「${item.title}」已彻底删除。`);
+    } catch (error) {
+      setPurgeDialogError(error instanceof Error ? error.message : (isEn ? 'Permanent delete failed.' : '彻底删除失败。'));
+    } finally {
+      setTrashBusyId(null);
+    }
+  };
+
+  const trashRemainingDays = (item: TrashedPatternSummary): number =>
+    Math.max(0, Math.ceil((item.purgeAt - Date.now()) / 86_400_000));
 
   const handleSetVisibility = async (record: ExportedPatternRecord, visibility: CommunityPostVisibility): Promise<void> => {
     if (!record.communityPost) return;
@@ -631,6 +703,14 @@ export const UserPatternsModal: React.FC<UserPatternsModalProps> = ({
           <button onClick={() => setSection('published')} className={`rounded-md px-3 py-1.5 text-xs font-bold ${section === 'published' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'}`}>
             {isEn ? `Published works (${publishedRecords.length})` : `已发布作品 (${publishedRecords.length})`}
           </button>
+          <button
+            onClick={() => setSection('trash')}
+            className={`ml-auto inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-bold ${section === 'trash' ? 'bg-amber-600 text-white' : 'text-slate-400 hover:text-white'}`}
+            title={isEn ? 'Deleted works are kept for 7 days before being removed for good.' : '删除的作品保留 7 天，之后自动清除。'}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            {isEn ? `Recycle Bin (${trashRecords.length})` : `回收站 (${trashRecords.length})`}
+          </button>
         </div>
 
         {message && (
@@ -641,7 +721,72 @@ export const UserPatternsModal: React.FC<UserPatternsModalProps> = ({
         )}
 
         <main className="min-h-[300px] flex-1 overflow-y-auto bg-slate-950 p-4">
-          {loading ? (
+          {section === 'trash' ? (
+            trashLoading ? (
+              <div className="flex h-48 flex-col items-center justify-center gap-3 text-slate-400">
+                <Loader2 className="h-7 w-7 animate-spin text-amber-400" />
+                <span>{isEn ? 'Loading the recycle bin...' : '正在读取回收站...'}</span>
+              </div>
+            ) : trashRecords.length === 0 ? (
+              <div className="flex h-48 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-slate-700 text-center text-slate-500">
+                <Trash2 className="h-7 w-7" />
+                <span>{isEn ? 'The recycle bin is empty.' : '回收站是空的。'}</span>
+                <span className="text-[11px] text-slate-600">{isEn ? 'Deleted works stay here for 7 days before being removed for good.' : '删除的作品在这里保留 7 天，之后自动清除。'}</span>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {trashRecords.map((item) => {
+                  const busy = trashBusyId === item.id;
+                  const remainingDays = trashRemainingDays(item);
+                  return (
+                    <article key={item.id} className="flex flex-col justify-between overflow-hidden rounded-lg border border-amber-900/60 bg-slate-900">
+                      <div className="flex items-center gap-3 p-3">
+                        <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded border border-slate-800 bg-slate-950">
+                          {item.thumbnailUrl
+                            ? <img src={item.thumbnailUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
+                            : <Image className="h-5 w-5 text-slate-600" />}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <h4 className="truncate text-sm font-bold text-slate-100">{item.title}</h4>
+                          <p className="mt-0.5 text-[10px] text-slate-500">
+                            {item.width} x {item.height} · {item.totalBeads} {isEn ? 'beads' : '颗'}
+                          </p>
+                          <p className="mt-0.5 text-[10px] text-slate-500">
+                            {isEn ? 'Deleted' : '删除于'} {formatChinaDate(item.deletedAt, true)}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="px-3 pb-1">
+                        <p className={`text-[10px] font-bold ${remainingDays <= 1 ? 'text-rose-300' : 'text-amber-300'}`}>
+                          {remainingDays <= 0
+                            ? (isEn ? 'Purge is due; it will be removed soon.' : '即将清除，请尽快恢复。')
+                            : (isEn ? `${remainingDays} day(s) left before permanent removal.` : `${remainingDays} 天后自动清除`)}
+                        </p>
+                      </div>
+                      <div className="m-3 mt-2 grid grid-cols-2 gap-2">
+                        <button
+                          onClick={() => void handleRestoreTrash(item)}
+                          disabled={busy}
+                          className="inline-flex items-center justify-center gap-1 rounded-md bg-emerald-600 px-2 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
+                        >
+                          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
+                          {isEn ? 'Restore' : '恢复'}
+                        </button>
+                        <button
+                          onClick={() => { setPurgeDialogError(null); setPendingPurge(item); }}
+                          disabled={busy}
+                          className="inline-flex items-center justify-center gap-1 rounded-md border border-slate-700 px-2 py-2 text-xs font-bold text-slate-300 hover:border-rose-500/60 hover:text-rose-300 disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          {isEn ? 'Delete forever' : '彻底删除'}
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )
+          ) : loading ? (
             <div className="flex h-48 flex-col items-center justify-center gap-3 text-slate-400">
               <Loader2 className="h-7 w-7 animate-spin text-sky-400" />
               <span>{isEn ? 'Loading editable patterns...' : '正在读取可编辑图纸...'}</span>
@@ -916,13 +1061,17 @@ export const UserPatternsModal: React.FC<UserPatternsModalProps> = ({
       )}
       <PatternConfirmDialog
         isOpen={Boolean(pendingDelete)}
-        title={isEn ? 'Delete this pattern copy?' : '确认删除这份图纸？'}
+        title={pendingDelete?.scope === 'cloud'
+          ? (isEn ? 'Move this pattern to the recycle bin?' : '将这份图纸移入回收站？')
+          : (isEn ? 'Delete this pattern copy?' : '确认删除这份图纸？')}
         description={pendingDelete
           ? pendingDelete.scope === 'local'
             ? (isEn ? 'Only the copy stored in this browser will be deleted. The cloud copy and any community publication remain unchanged.' : '只删除当前浏览器中的本地副本；云端图库和豆社发布状态不受影响。')
-            : (isEn ? 'The cloud gallery project and its local copy, if present, will be deleted. Any linked community publication will also be withdrawn.' : '将删除云端图库工程及本机副本（如果有）；关联的豆社作品也会同时撤回。')
+            : (isEn
+              ? 'The cloud project and its local copy, if present, will be moved to the recycle bin and any linked community publication will be withdrawn. You can restore it within 7 days from the Recycle Bin tab.'
+              : '云端工程及本机副本（如果有）将移入回收站，关联的豆社作品会同时撤回；7 天内可在「回收站」标签页恢复，超过 7 天将自动清除。')
           : ''}
-        confirmLabel={isEn ? 'Delete' : '确认删除'}
+        confirmLabel={pendingDelete?.scope === 'cloud' ? (isEn ? 'Move to recycle bin' : '移入回收站') : (isEn ? 'Delete' : '确认删除')}
         cancelLabel={isEn ? 'Cancel' : '取消'}
         busy={Boolean(pendingDelete && busyId === pendingDelete.record.id)}
         error={deleteDialogError}
@@ -932,6 +1081,21 @@ export const UserPatternsModal: React.FC<UserPatternsModalProps> = ({
           if (pendingDelete.scope === 'local') void handleDeleteLocal(pendingDelete.record);
           else void handleDeleteCloudAndLocal(pendingDelete.record);
         }}
+      />
+      <PatternConfirmDialog
+        isOpen={Boolean(pendingPurge)}
+        title={isEn ? 'Delete this work forever?' : '彻底删除这个作品？'}
+        description={pendingPurge
+          ? (isEn
+            ? `"${pendingPurge.title}" will be removed for good, including its grid data, previews and linked community posts. This cannot be undone.`
+            : `「${pendingPurge.title}」将被永久删除，包括网格数据、预览图和关联的豆社帖子，无法恢复。`)
+          : ''}
+        confirmLabel={isEn ? 'Delete forever' : '彻底删除'}
+        cancelLabel={isEn ? 'Cancel' : '取消'}
+        busy={Boolean(pendingPurge && trashBusyId === pendingPurge.id)}
+        error={purgeDialogError}
+        onClose={() => { if (!trashBusyId) { setPendingPurge(null); setPurgeDialogError(null); } }}
+        onConfirm={() => { if (pendingPurge) void handlePurgeTrash(pendingPurge); }}
       />
       <PatternPublishDialog
         record={null}

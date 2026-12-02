@@ -2,6 +2,7 @@ import type { BrandKey, BeadColor } from '../types';
 import {
   deleteCloudPatternAndLocal,
   deleteLocalPatternCopy,
+  fetchTrashedPatterns,
   getPatternHistory,
   getLocalPatternSummary,
   getPatternPreview,
@@ -9,13 +10,16 @@ import {
   markPatternPublished as markPatternPublishedInStore,
   normalizePatternTitle,
   patternDeletionActions,
+  purgeCloudPattern,
   renamePatternRecord,
   requiresExplicitCloudBinding,
+  restoreCloudPattern,
   retryPatternCloudSync as retryPatternCloudSyncFromStore,
   savePatternRecord,
   type PatternRecordSummary,
   type PatternCommunityPublication,
   type PatternSyncState,
+  type TrashedPatternSummary,
 } from './patternStore';
 import type { GridMatrix, PatternSettingsSnapshot, StoredPatternProject } from './patternGridCodec';
 
@@ -31,7 +35,7 @@ export interface PatternCompletionMetadata {
 }
 
 export type ExportedPatternRecord = PatternRecordSummary & PatternCompletionMetadata;
-export type { PatternCommunityPublication, PatternSyncState, StoredPatternProject };
+export type { PatternCommunityPublication, PatternSyncState, StoredPatternProject, TrashedPatternSummary };
 
 export interface EditablePatternProject extends StoredPatternProject, PatternCompletionMetadata {
   workId: string;
@@ -278,4 +282,16 @@ export async function deleteLocalExportedPatternCopy(id: string, userId: string 
 export async function deleteCloudExportedPatternAndLocal(id: string, userId: string | null): Promise<boolean> {
   await deleteCloudPatternAndLocal(id, userId);
   return true;
+}
+
+export function getTrashedPatterns(userId: string | null): Promise<TrashedPatternSummary[]> {
+  return fetchTrashedPatterns(userId);
+}
+
+export function restoreTrashedPattern(id: string, userId: string | null): Promise<void> {
+  return restoreCloudPattern(id, userId);
+}
+
+export function purgeTrashedPattern(id: string, userId: string | null): Promise<void> {
+  return purgeCloudPattern(id, userId);
 }

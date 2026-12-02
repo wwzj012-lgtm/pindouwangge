@@ -772,6 +772,45 @@ export async function deleteCloudPatternAndLocal(id: string, userId: string | nu
   await deletePreviewCaches(id);
 }
 
+export interface TrashedPatternSummary {
+  id: string;
+  title: string;
+  width: number;
+  height: number;
+  totalBeads: number;
+  thumbnailUrl: string | null;
+  createdAt: number;
+  deletedAt: number;
+  purgeAt: number;
+  restoredStatus: WorkStatus;
+}
+
+interface CloudTrashResponse {
+  items: TrashedPatternSummary[];
+}
+
+/** Lists the signed-in user's recycle bin: works deleted within the 7-day grace window. */
+export async function fetchTrashedPatterns(userId: string | null): Promise<TrashedPatternSummary[]> {
+  if (!userId) throw new Error('Sign in is required to open the recycle bin');
+  const result = await apiGet<CloudTrashResponse>('/api/user-patterns/trash');
+  if (!result.ok) throw new Error(apiFailureMessage(result.error));
+  return result.data.items;
+}
+
+/** Restores one trashed pattern back to its pre-delete status (private or completed). */
+export async function restoreCloudPattern(id: string, userId: string | null): Promise<void> {
+  if (!userId) throw new Error('Sign in is required to restore a pattern');
+  const result = await apiPost<{ id: string; restored: boolean }>('/api/user-patterns/restore', { id });
+  if (!result.ok) throw new Error(apiFailureMessage(result.error));
+}
+
+/** Permanently deletes one trashed pattern together with its grid revisions and assets. */
+export async function purgeCloudPattern(id: string, userId: string | null): Promise<void> {
+  if (!userId) throw new Error('Sign in is required to permanently delete a pattern');
+  const result = await apiPost<{ id: string; purged: boolean }>('/api/user-patterns/purge', { id });
+  if (!result.ok) throw new Error(apiFailureMessage(result.error));
+}
+
 /** Merges the local and cloud list by work id without allowing duplicate cards. */
 export function mergePatternRecordSummaries(records: readonly PatternRecordSummary[]): PatternRecordSummary[] {
   const merged = new Map<string, PatternRecordSummary>();

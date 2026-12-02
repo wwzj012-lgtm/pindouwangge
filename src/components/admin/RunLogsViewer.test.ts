@@ -53,7 +53,12 @@ const echoRequest: AdminRequest = async <T,>(path: string) => {
 };
 
 type Node = { type?: unknown; props: Record<string, any> };
-const nodes = (tree: unknown): Node[] => Array.isArray(tree) ? tree.flatMap(nodes) : tree && typeof tree === 'object' && 'props' in tree ? [tree as Node, ...nodes((tree as Node).props.children)] : [];
+// FilterBar 的字段/按钮挂在 props.filters 与 props.actions 上（元素未经组件函数求值），
+// 遍历时一并展开，才能像旧 div 结构一样断言到内部 input/button。
+const nodes = (tree: unknown): Node[] => Array.isArray(tree) ? tree.flatMap(nodes)
+  : tree && typeof tree === 'object' && 'props' in tree
+    ? [tree as Node, ...nodes((tree as Node).props.children), ...nodes((tree as Node).props.filters), ...nodes((tree as Node).props.actions)]
+    : [];
 const text = (tree: unknown): string => Array.isArray(tree) ? tree.map(text).join('') : tree && typeof tree === 'object' && 'props' in tree ? text((tree as Node).props.children) : typeof tree === 'string' || typeof tree === 'number' ? String(tree) : '';
 /** 直调组件函数重建元素树（hooks.cursor 归零复用同一组 slot）。 */
 const renderViewer = (props: Record<string, unknown>) => { hooks.cursor = 0; return RunLogsViewer(props as any); };

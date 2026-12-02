@@ -44,12 +44,16 @@ import {
   deleteCloudExportedPatternAndLocal,
   deleteLocalExportedPatternCopy,
   getExportedPatternPreview,
+  getTrashedPatterns,
   normalizePatternTitle,
   patternDeletionActions,
+  purgeTrashedPattern,
   requiresExplicitCloudBinding,
+  restoreTrashedPattern,
   retryPatternCloudSync,
   renameExportedPattern,
   type ExportedPatternRecord,
+  type TrashedPatternSummary,
 } from '../utils/patternHistory';
 import { formatChinaDate } from '../utils/dateUtils';
 import type { ContinueEditingPattern } from '../utils/savedPatternNavigation';
@@ -225,6 +229,13 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   const [publishError, setPublishError] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
+  // --- Recycle bin ("回收站") State ---
+  const [showTrash, setShowTrash] = useState(false);
+  const [trashItems, setTrashItems] = useState<TrashedPatternSummary[]>([]);
+  const [trashLoading, setTrashLoading] = useState(false);
+  const [trashBusyId, setTrashBusyId] = useState<string | null>(null);
+  const [pendingPurge, setPendingPurge] = useState<TrashedPatternSummary | null>(null);
+  const [purgeDialogError, setPurgeDialogError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState('');
   const editRequestRef = useRef(0);
@@ -500,11 +511,69 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           ? [{ ...record, hasLocalCopy: false, previewBlob: null }]
           : []));
       setPendingDeletePattern(null);
-      setActionMessage(pending.scope === 'cloud' ? '云端图库工程及本机副本已删除，关联发布已撤回。' : '已删除当前浏览器中的本机副本，云端工程与发布状态不变。');
+      setActionMessage(pending.scope === 'cloud'
+        ? '已移入回收站，7 天内可在「我的图库 → 回收站」恢复；关联发布已撤回。'
+        : '已删除当前浏览器中的本机副本，云端工程与发布状态不变。');
       await loadSavedPatterns();
     } catch (error) {
       if (isCurrentOperation(operation.epoch, operation.userId)) setDeleteDialogError(error instanceof Error ? error.message : '删除失败，请检查网络后重试。');
     } finally { finishAction(operation); }
+  };
+
+  const loadTrash = async (): Promise<void> => {
+    const uid = currentUser?.uid;
+    if (!uid) {
+      setTrashItems([]);
+      return;
+    }
+    setTrashLoading(true);
+    try {
+      setTrashItems(await getTrashedPatterns(uid));
+    } catch (error) {
+      if (isCurrentOperation(operationEpochRef.current, uid)) {
+        setActionMessage(error instanceof Error ? error.message : '无法读取回收站。');
+      }
+    } finally {
+      setTrashLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (showTrash) void loadTrash();
+  }, [showTrash, currentUser?.uid]);
+
+  const handleRestoreTrash = async (item: TrashedPatternSummary): Promise<void> => {
+    const uid = currentUser?.uid;
+    if (!uid) return;
+    setTrashBusyId(item.id);
+    setActionMessage(null);
+    try {
+      await restoreTrashedPattern(item.id, uid);
+      setShowTrash(false);
+      await loadSavedPatterns();
+      setActionMessage(`「${item.title}」已恢复到我的图库。`);
+    } catch (error) {
+      setActionMessage(error instanceof Error ? error.message : '恢复失败。');
+    } finally {
+      setTrashBusyId(null);
+    }
+  };
+
+  const handlePurgeTrash = async (item: TrashedPatternSummary): Promise<void> => {
+    const uid = currentUser?.uid;
+    if (!uid) return;
+    setTrashBusyId(item.id);
+    setPurgeDialogError(null);
+    try {
+      await purgeTrashedPattern(item.id, uid);
+      setPendingPurge(null);
+      await loadTrash();
+      setActionMessage(`「${item.title}」已彻底删除。`);
+    } catch (error) {
+      setPurgeDialogError(error instanceof Error ? error.message : '彻底删除失败。');
+    } finally {
+      setTrashBusyId(null);
+    }
   };
 
   const openPublishDialog = (record: ExportedPatternRecord): void => {
@@ -834,18 +903,31 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 <div className="flex items-center gap-2">
                   <FolderHeart className="w-5 h-5 text-pink-400" />
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900">{activeTab === 'works' ? '我的作品 · 已发布作品' : '我的图库 · 全部工程'}</h3>
-                    <p className="text-xs text-slate-500">{activeTab === 'works' ? `已发布 ${publishedPatternCount} 个作品，可继续编辑或删除。` : `共 ${libraryPatternCount} 个本地或云端工程，包含已发布作品。`}</p>
+                    <h3 className="text-sm font-bold text-slate-900">{showTrash && activeTab === 'library' ? '我的图库 · 回收站' : activeTab === 'works' ? '我的作品 · 已发布作品' : '我的图库 · 全部工程'}</h3>
+                    <p className="text-xs text-slate-500">{showTrash && activeTab === 'library' ? '删除的云端工程保留 7 天，可恢复或彻底删除。' : activeTab === 'works' ? `已发布 ${publishedPatternCount} 个作品，可继续编辑或删除。` : `共 ${libraryPatternCount} 个本地或云端工程，包含已发布作品。`}</p>
                   </div>
                 </div>
-                <button
-                  disabled={Boolean(actionBusyId)}
-                  onClick={loadSavedPatterns}
-                  className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold flex items-center gap-1 cursor-pointer self-end sm:self-auto"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>刷新图库</span>
-                </button>
+                <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
+                  {activeTab === 'library' && !showTrash && (
+                    <button
+                      disabled={Boolean(actionBusyId)}
+                      onClick={() => setShowTrash(true)}
+                      title="删除的云端工程在这里保留 7 天，可恢复或彻底删除"
+                      className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>回收站</span>
+                    </button>
+                  )}
+                  <button
+                    disabled={Boolean(actionBusyId)}
+                    onClick={showTrash ? () => { setShowTrash(false); void loadTrash(); } : loadSavedPatterns}
+                    className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>{showTrash ? '返回图库' : '刷新图库'}</span>
+                  </button>
+                </div>
               </div>
 
               {/* Toast Message Alert */}
@@ -858,6 +940,60 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 </div>
               )}
 
+              {/* Recycle bin replaces the library cards while open. */}
+              {showTrash && activeTab === 'library' ? (
+                trashLoading ? (
+                  <div className="py-16 flex flex-col items-center justify-center text-slate-500 gap-3">
+                    <Loader2 className="w-8 h-8 animate-spin text-amber-500" />
+                    <span className="text-xs font-bold">正在读取回收站...</span>
+                  </div>
+                ) : trashItems.length === 0 ? (
+                  <div className="py-16 flex flex-col items-center justify-center text-center space-y-3 bg-white/60 border border-slate-200/80 rounded-3xl p-8">
+                    <div className="w-16 h-16 rounded-3xl bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-400">
+                      <Trash2 className="w-8 h-8" />
+                    </div>
+                    <h3 className="text-base font-black text-slate-900">回收站是空的</h3>
+                    <p className="text-xs text-slate-500 max-w-md">删除的云端工程会在这里保留 7 天，之后自动清除。</p>
+                  </div>
+                ) : (
+                  <div className="profile-card-grid grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                    {trashItems.map((item) => {
+                      const isBusy = trashBusyId === item.id;
+                      const remainingDays = Math.max(0, Math.ceil((item.purgeAt - Date.now()) / 86_400_000));
+                      return (
+                        <article key={item.id} className="flex flex-col overflow-hidden rounded-2xl border border-amber-300 bg-white transition-all hover:shadow-lg">
+                          <div className="flex items-center gap-3 p-3">
+                            <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                              {item.thumbnailUrl
+                                ? <img src={item.thumbnailUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
+                                : <ImageIcon className="h-5 w-5 text-slate-400" />}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <h4 className="truncate text-xs font-extrabold text-slate-900" title={item.title}>{item.title}</h4>
+                              <p className="mt-0.5 text-[10px] text-slate-500">{item.width}×{item.height} 粒 · {item.totalBeads} 颗</p>
+                              <p className="mt-0.5 text-[10px] text-slate-500">删除于 {formatChinaDate(item.deletedAt, true)}</p>
+                            </div>
+                          </div>
+                          <div className="px-3 pb-1">
+                            <p className={`text-[10px] font-bold ${remainingDays <= 1 ? 'text-rose-600' : 'text-amber-600'}`}>
+                              {remainingDays <= 0 ? '即将清除，请尽快恢复。' : `${remainingDays} 天后自动清除`}
+                            </p>
+                          </div>
+                          <div className="grid grid-cols-2 gap-1.5 p-3 pt-1.5 text-[11px] font-bold">
+                            <button disabled={isBusy} onClick={() => void handleRestoreTrash(item)} className="inline-flex min-h-11 items-center justify-center gap-1 rounded-xl bg-emerald-600 px-2 text-white transition-colors hover:bg-emerald-500 disabled:opacity-50">
+                              {isBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <RotateCcw className="h-3 w-3" />}恢复
+                            </button>
+                            <button disabled={isBusy} onClick={() => { setPurgeDialogError(null); setPendingPurge(item); }} className="inline-flex min-h-11 items-center justify-center gap-1 rounded-xl border border-slate-200 px-2 text-slate-700 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50">
+                              <Trash2 className="h-3 w-3" />彻底删除
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )
+              ) : (
+              <>
               {/* Loading State */}
               {loadingPatterns ? (
                 <div className="py-16 flex flex-col items-center justify-center text-slate-500 gap-3">
@@ -946,6 +1082,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   })}
                 </div>
               )}
+              </>
+              )}
             </div>
           )}
 
@@ -1029,16 +1167,30 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
       />
       <PatternConfirmDialog
         isOpen={Boolean(pendingDeletePattern)}
-        title="删除图库工程？"
+        title={pendingDeletePattern?.scope === 'cloud' ? '将图库工程移入回收站？' : '删除图库工程？'}
         description={pendingDeletePattern
           ? pendingDeletePattern.scope === 'cloud'
-            ? `《${pendingDeletePattern.record.title}》将从云端图库和本机副本中删除；关联的豆社作品也会撤回。`
+            ? `《${pendingDeletePattern.record.title}》将从云端图库和本机副本移入回收站；关联的豆社作品也会撤回。7 天内可在「我的图库 → 回收站」恢复，超过 7 天将自动清除。`
             : `《${pendingDeletePattern.record.title}》只会从此浏览器删除本机副本；不会影响云端作品或豆社发布。`
-          : ''}        confirmLabel="确认删除"
+          : ''}
+        confirmLabel={pendingDeletePattern?.scope === 'cloud' ? '移入回收站' : '确认删除'}
         busy={Boolean(pendingDeletePattern && actionBusyId === pendingDeletePattern.record.id)}
         error={deleteDialogError}
         onClose={() => { if (!actionBusyId) { setPendingDeletePattern(null); setDeleteDialogError(null); } }}
         onConfirm={() => { if (pendingDeletePattern) void handleDeletePattern(pendingDeletePattern); }}
+      />
+      <PatternConfirmDialog
+        isOpen={Boolean(pendingPurge)}
+        title="彻底删除这个作品？"
+        description={pendingPurge
+          ? `《${pendingPurge.title}》将被永久删除，包括网格数据、预览图和关联的豆社帖子，无法恢复。`
+          : ''}
+        confirmLabel="彻底删除"
+        cancelLabel="取消"
+        busy={Boolean(pendingPurge && trashBusyId === pendingPurge.id)}
+        error={purgeDialogError}
+        onClose={() => { if (!trashBusyId) { setPendingPurge(null); setPurgeDialogError(null); } }}
+        onConfirm={() => { if (pendingPurge) void handlePurgeTrash(pendingPurge); }}
       />
 
       <PatternPublicationDialog

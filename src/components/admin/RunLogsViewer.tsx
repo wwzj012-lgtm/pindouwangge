@@ -3,6 +3,7 @@ import type { AdminRequest } from './adminRequest';
 import { AdminBadge, AdminButton, AdminEmptyState, AdminErrorState, AdminLoading, AdminToolbar } from './AdminPrimitives';
 import { AdminDataTable, type AdminDataTableColumn } from './shared/AdminDataTable';
 import { AdminPagination } from './shared/AdminPagination';
+import { FilterBar } from './shared/FilterBar';
 import { CsvExportEntry } from './CsvExportButton';
 import { useAdminUrlState } from './adminUrlState';
 import { dateText } from './adminUserModel';
@@ -137,19 +138,22 @@ export function RunLogsViewer({ request, pageSize = 30, initialItems, initialSou
         variant={source === item.id ? 'primary' : 'secondary'}
         onClick={() => { setSource(item.id); setFilters({ pg: 1 }); }}>{item.label}</AdminButton>)}
     </div>
-    <div className="admin-stage-panel admin-log-filters" role="search" aria-label="运行日志筛选">
-      <label>{source === 'activity' ? '事件类型' : '动作'}<input data-runlogs-event value={filters.et} maxLength={80}
-        placeholder={source === 'activity' ? '如 credits.checked_in' : '如 ADMIN_UPSERT_SYSTEM_SETTING'}
-        onChange={event => setFilters({ et: event.target.value, pg: 1 })} /></label>
-      <label>操作者 UID<input data-runlogs-actor value={filters.act} maxLength={128} placeholder="留空为全部"
-        onChange={event => setFilters({ act: event.target.value, pg: 1 })} /></label>
-      <label>起始日期<input data-runlogs-from type="date" value={filters.from}
-        onChange={event => setFilters({ from: event.target.value, pg: 1 })} /></label>
-      <label>结束日期<input data-runlogs-to type="date" value={filters.to}
-        onChange={event => setFilters({ to: event.target.value, pg: 1 })} /></label>
-      <div className="admin-filter-actions"><AdminButton busy={loading} onClick={() => void load(source, limit, offset, filters)}>查询</AdminButton>
-        <AdminButton disabled={loading} onClick={() => setFilters(runLogUrlDefaults)}>重置</AdminButton></div>
-    </div>
+    <FilterBar label="运行日志筛选" className="admin-stage-panel admin-log-filters"
+      filters={<>
+        <label>{source === 'activity' ? '事件类型' : '动作'}<input data-runlogs-event value={filters.et} maxLength={80}
+          placeholder={source === 'activity' ? '如 credits.checked_in' : '如 ADMIN_UPSERT_SYSTEM_SETTING'}
+          onChange={event => setFilters({ et: event.target.value, pg: 1 })} /></label>
+        <label>操作者 UID<input data-runlogs-actor value={filters.act} maxLength={128} placeholder="留空为全部"
+          onChange={event => setFilters({ act: event.target.value, pg: 1 })} /></label>
+        <label>起始日期<input data-runlogs-from type="date" value={filters.from}
+          onChange={event => setFilters({ from: event.target.value, pg: 1 })} /></label>
+        <label>结束日期<input data-runlogs-to type="date" value={filters.to}
+          onChange={event => setFilters({ to: event.target.value, pg: 1 })} /></label>
+      </>}
+      actions={<>
+        <AdminButton variant="primary" busy={loading} onClick={() => void load(source, limit, offset, filters)}>查询</AdminButton>
+        <AdminButton disabled={loading} onClick={() => setFilters(runLogUrlDefaults)}>重置</AdminButton>
+      </>} />
     <CsvExportEntry description="导出当前筛选结果（最多 10000 行，文件名含 UTC 日期）"
       entries={source === 'activity'
         ? [{ type: 'user_activity_logs', label: '导出活动日志 CSV', filters: runLogExportFilters(filters) }]

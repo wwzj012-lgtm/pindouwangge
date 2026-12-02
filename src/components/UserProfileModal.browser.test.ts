@@ -22,7 +22,7 @@ it('keeps every App gallery callback on the profile library, with no reachable l
 it('drives real App library entry points and publication/management DOM at 390 and 1280px', async () => {
   if (!existsSync(chromePath)) throw new Error('Set LIBRARY_TEST_CHROME to run real App DOM verification');
   const working = await mkdtemp(join(tmpdir(), 'profile-library-check-'));
-  const historyMethods = ['getUserExportedPatterns', 'getPatternProject', 'getExportedPatternPreview', 'markLegacyByWorkKeys', 'saveExportedPatternRecord', 'retryPatternCloudSync', 'renameExportedPattern', 'deleteLocalExportedPatternCopy', 'deleteCloudExportedPatternAndLocal', 'markExportedPatternPublished'];
+  const historyMethods = ['getUserExportedPatterns', 'getPatternProject', 'getExportedPatternPreview', 'markLegacyByWorkKeys', 'saveExportedPatternRecord', 'retryPatternCloudSync', 'renameExportedPattern', 'deleteLocalExportedPatternCopy', 'deleteCloudExportedPatternAndLocal', 'markExportedPatternPublished', 'getTrashedPatterns', 'restoreTrashedPattern', 'purgeTrashedPattern'];
   const communityMethods = ['listFavoriteCommunityPosts', 'uploadCommunityAsset', 'publishCommunityPost', 'setCommunityPostVisibility', 'withdrawCommunityPost'];
   const server = await createServer({
     configFile: false, envDir: working,

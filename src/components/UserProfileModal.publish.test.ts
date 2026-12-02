@@ -8,6 +8,7 @@ const history = vi.hoisted(() => ({
   normalizePatternTitle: vi.fn((value: string) => value.trim()), patternDeletionActions: vi.fn(() => []),
   requiresExplicitCloudBinding: vi.fn(() => false), retryPatternCloudSync: vi.fn(), renameExportedPattern: vi.fn(),
   deleteCloudExportedPatternAndLocal: vi.fn(), deleteLocalExportedPatternCopy: vi.fn(), markExportedPatternPublished: vi.fn(),
+  getTrashedPatterns: vi.fn(), purgeTrashedPattern: vi.fn(), restoreTrashedPattern: vi.fn(),
 }));
 const community = vi.hoisted(() => ({
   listFavoriteCommunityPosts: vi.fn(), setCommunityPostVisibility: vi.fn(), withdrawCommunityPost: vi.fn(),

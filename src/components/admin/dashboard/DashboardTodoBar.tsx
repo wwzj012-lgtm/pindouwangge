@@ -15,7 +15,8 @@ import React from 'react';
 import type { DashboardAnalytics, DashboardTodo } from '../adminDashboardModel';
 import { formatCount, todoDrillQuery } from '../adminDashboardModel';
 
-export type DashboardTarget = 'community' | 'codes';
+// 批次 B：扩 runLogs（错误事件闭环深链 ?section=runLogs&er_st=open）。
+export type DashboardTarget = 'community' | 'codes' | 'runLogs';
 
 interface TodoItem {
   key: string;

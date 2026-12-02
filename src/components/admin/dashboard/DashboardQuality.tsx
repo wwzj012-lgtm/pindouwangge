@@ -12,13 +12,14 @@
 import React, { Suspense, useMemo } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import type { DashboardAnalytics, DashboardRange } from '../adminDashboardModel';
+import type { DashboardTarget } from './DashboardTodoBar';
 import { dashboardChartRows, formatCount, formatDurationMs, formatRatePercent, qualityIsEmpty } from '../adminDashboardModel';
 import { DashboardEmptyState } from './DashboardEmptyState';
 import { useAdminChartColors } from './useAdminChartColors';
 
 const LazyQualityChart = React.lazy(() => import('./AdminDashboardCharts').then(module => ({ default: module.DashboardQualityChart })));
 
-export function DashboardQuality({ analytics, range }: { analytics: DashboardAnalytics | null; range: DashboardRange }) {
+export function DashboardQuality({ analytics, range, onDrill }: { analytics: DashboardAnalytics | null; range: DashboardRange; onDrill?: (target: DashboardTarget, query?: Record<string, string>) => void }) {
   const quality = analytics?.quality;
   const rows = useMemo(() => dashboardChartRows(analytics?.series ?? []), [analytics]);
   const colors = useAdminChartColors();
@@ -35,7 +36,14 @@ export function DashboardQuality({ analytics, range }: { analytics: DashboardAna
       <div><dt>{range} 天错误率</dt><dd data-quality-fact="errorRate">{formatRatePercent(quality?.errorRateProxy ?? null)}</dd></div>
       <div><dt>平均耗时</dt><dd data-quality-fact="avgDuration">{formatDurationMs(quality?.avgDurationMs ?? null)}</dd></div>
       <div><dt>最大耗时</dt><dd data-quality-fact="maxDuration">{formatDurationMs(quality?.maxDurationMs ?? null)}</dd></div>
-      <div><dt>未处理错误</dt><dd data-quality-fact="unresolved">{formatCount(quality?.unresolvedErrors ?? null)}</dd></div>
+      <div><dt>未处理错误</dt><dd data-quality-fact="unresolved">
+        {onDrill
+          ? <button type="button" className="admin-dash-fact-link" data-quality-drill-errors
+            title="查看未处理错误明细" onClick={() => onDrill('runLogs', { er_st: 'open' })}>
+            {formatCount(quality?.unresolvedErrors ?? null)}
+          </button>
+          : formatCount(quality?.unresolvedErrors ?? null)}
+      </dd></div>
     </dl>
     <p className="admin-dash-scope" data-quality-samples>
       样本：错误 {formatCount(quality?.errors ?? null)} 次 / 请求 {formatCount(quality?.requests ?? null)} 次 · 耗时样本 {formatCount(quality?.durationSamples ?? null)} 次

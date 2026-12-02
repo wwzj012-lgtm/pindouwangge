@@ -1,9 +1,24 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { AdminCommunityPosts, communityQueryString } from './AdminCommunityPosts';
+import { AdminCommunityPosts, communityQueryString, REVIEW_REASON_TEMPLATES, reviewBatchBody } from './AdminCommunityPosts';
 
 vi.mock('../../context/AuthContext', () => ({useAuth:()=>({currentUser:{uid:'render-test'}})}));
+
+describe('reviewBatchBody（批次 C ⑧ 批量审核契约）', () => {
+  it('maps ids/action/template/reason to the batch endpoint contract', () => {
+    expect(reviewBatchBody(['post_a', 'post_b'], 'reject', '图片与内容不符'))
+      .toEqual({ ids: ['post_a', 'post_b'], action: 'reject', reason: '图片与内容不符' });
+    expect(reviewBatchBody(['post_a'], 'approve', '', '内容合规'))
+      .toEqual({ ids: ['post_a'], action: 'approve', template: '内容合规' });
+    expect(reviewBatchBody(['post_a'], 'approve', '', undefined))
+      .toEqual({ ids: ['post_a'], action: 'approve' }, );
+  });
+  it('exposes exactly 4 operational reason templates', () => {
+    expect(REVIEW_REASON_TEMPLATES).toHaveLength(4);
+    expect(REVIEW_REASON_TEMPLATES.every(t => t.length > 0 && t.length <= 100)).toBe(true);
+  });
+});
 
 describe('AdminCommunityPosts', () => {
   it('builds an encoded, paged request against the real community-posts endpoint', () => {

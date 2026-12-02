@@ -75,7 +75,7 @@ export default function DashboardView({ data, error, loading, retry, range, onRa
     <DashboardTrendSection analytics={analytics} range={range} loading={loading} />
     <div className="admin-dash-grid">
       <DashboardFunnel funnel={analytics?.funnel ?? null} />
-      <DashboardQuality analytics={analytics} range={range} />
+      <DashboardQuality analytics={analytics} range={range} onDrill={onDrill} />
     </div>
     {/* E 区（P2）：真口径活跃与留存，C 区之后、待办条之前。缺失/0023 未执行 → 整块空态。 */}
     <DashboardEngagement engagement={analytics?.engagement ?? null} />

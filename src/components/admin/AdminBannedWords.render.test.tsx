@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react';
-import { AdminBannedWords, bannedWordDraftError } from './AdminBannedWords';
+import { AdminBannedWords, bannedWordDraftError, bannedWordsQuery } from './AdminBannedWords';
 import type { AdminBannedWordItem } from './AdminBannedWords';
 
 interface BannedWordsPage { items: AdminBannedWordItem[] }
@@ -58,6 +58,18 @@ describe('bannedWordDraftError', () => {
     expect(bannedWordDraftError('   ')).toBe('请输入违禁词。');
     expect(bannedWordDraftError('x'.repeat(101))).toBe('违禁词长度需在 1-100 个字符之间。');
     expect(bannedWordDraftError('  违禁示例  ')).toBe(null);
+  });
+});
+
+describe('bannedWordsQuery（批次 A 搜索 + 排序）', () => {
+  it('keeps the bare path when no filter is set', () => {
+    expect(bannedWordsQuery()).toBe('');
+    expect(bannedWordsQuery('  ', '')).toBe('');
+  });
+  it('appends q/sort only when set', () => {
+    expect(bannedWordsQuery('博', '')).toBe('?q=' + encodeURIComponent('博'));
+    expect(bannedWordsQuery('', 'word')).toBe('?sort=word');
+    expect(bannedWordsQuery('博彩', 'word')).toBe('?q=' + encodeURIComponent('博彩') + '&sort=word');
   });
 });
 

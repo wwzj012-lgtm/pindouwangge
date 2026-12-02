@@ -6,8 +6,9 @@ import { adminLabel, adminPageCount } from './adminPresentation';
 import { AdminBadge, AdminButton, AdminConfirmDialog, AdminDrawer, AdminEmptyState, AdminErrorState, AdminLoading, AdminToolbar } from './AdminPrimitives';
 import { AdminDataTable, type AdminDataTableColumn } from './shared/AdminDataTable';
 import { AdminPagination } from './shared/AdminPagination';
-import { defaultTriggerDownload } from './CsvExportButton';
+import { defaultTriggerDownload, CsvExportEntry } from './CsvExportButton';
 import { LatestRequest, dateText, requestError } from './adminUserModel';
+import { useAdminUrlState } from './adminUrlState';
 import { clearDrillPreset, codeStatusFromPreset, drillPresetFromLocation } from './adminDrillPreset';
 import { CodeWriteLocks, codeSaleLabel, codeSaleRowClassName, codeWriteFeedback, collectKnownChannels, freezeGeneration, logDates, logDuration, logOutcome, type GenerationDraft } from './adminCodesLogsModel';
 
@@ -98,6 +99,8 @@ function LogsPanel({ request }: { request: AdminRequest }) {
   return <section>
     <AdminToolbar actions={<AdminButton busy={loading} onClick={() => void load()}>刷新日志</AdminButton>}><h2>可追溯操作记录</h2><p>分类、结果状态与已采集耗时分开展示；未采集耗时为 —。</p></AdminToolbar>
     <div className="admin-module-tabs" role="group" aria-label="日志类别">{(['admin','user','error'] as LogKind[]).map(kind => <AdminButton key={kind} data-log-kind={kind} variant={query.kind === kind ? 'primary' : 'secondary'} aria-pressed={query.kind === kind} onClick={() => changeKind(kind)}>{kind === 'admin' ? '管理员操作' : kind === 'user' ? '用户行为' : '错误事件'}</AdminButton>)}</div>
+    <CsvExportEntry description="导出旧版审计日志 CSV（audit_logs 全量，最多 10000 行，文件名含 UTC 日期）"
+      entries={[{ type: 'audit-logs', label: '导出审计日志 CSV' }]} />
     <div className="admin-stage-panel admin-log-filters" role="search" aria-label="日志查询">
       <label>开始日期<input type="date" value={draft.from} onChange={event => setDraft(value => ({ ...value, from: event.target.value }))} /></label>
       <label>结束日期<input type="date" value={draft.to} onChange={event => setDraft(value => ({ ...value, to: event.target.value }))} /></label>
@@ -134,7 +137,24 @@ const initialCodeQuery = (): CodeQuery => {
   return status === null ? emptyCodeQuery() : { ...emptyCodeQuery(), status };
 };
 function CodesPanelV2({ request }: { request: AdminRequest }) {
-  const [draft, setDraft] = useState(initialCodeQuery), [query, setQuery] = useState(initialCodeQuery);
+  // 批次 C ⑩：兑换码查询/页码进 URL（cd_q/cd_ch/cd_mt/cd_cp/cd_st/cd_pg）；
+  // 深链 cd_q 承接全局搜索卡密跳转；limit 保留本地（非 URL 统一键）。
+  const [cdState, setCdState] = useAdminUrlState('cd', {
+    q: '', ch: '', mt: 'all', cp: 'all',
+    st: codeStatusFromPreset(drillPresetFromLocation()) ?? 'all',
+    pg: 1,
+  });
+  const [codeLimit, setCodeLimit] = useState(20);
+  const query: CodeQuery = {
+    search: cdState.q,
+    channel: cdState.ch,
+    memberType: (cdState.mt === '1' || cdState.mt === '2' ? cdState.mt : 'all') as CodeQuery['memberType'],
+    copied: (cdState.cp === 'true' || cdState.cp === 'false' ? cdState.cp : 'all') as CodeQuery['copied'],
+    status: (cdState.st === 'available' || cdState.st === 'redeemed' || cdState.st === 'delete-pending' ? cdState.st : 'all') as CodeQuery['status'],
+    page: Math.max(1, Math.floor(cdState.pg)),
+    limit: codeLimit,
+  };
+  const [draft, setDraft] = useState(initialCodeQuery);
   const [snapshot, setSnapshot] = useState<CodePage | null>(null), [loading, setLoading] = useState(false), [error, setError] = useState('');
   const [records, setRecords] = useState<(Paged<Redemption> & { page: number; stats?: { total: number; vip: number; pro: number } }) | null>(null);
   const [redemptionPage, setRedemptionPage] = useState(1), [redemptionLimit, setRedemptionLimit] = useState(20), [recordsLoading, setRecordsLoading] = useState(false), [recordsError, setRecordsError] = useState('');
@@ -156,14 +176,15 @@ function CodesPanelV2({ request }: { request: AdminRequest }) {
       if (!response.ok || !response.data || !Array.isArray(response.data.items) || !Number.isFinite(response.data.total) || response.data.total < 0) { setError(requestError(response, '读取兑换码')); return false; }
       const lastPage = adminPageCount(response.data.total, query.limit);
       if (query.page > lastPage) {
-        setQuery(current => current === query ? { ...current, page: lastPage } : current);
+        // 批次 C 回归修复：钳页仅在页码真变时写回（同值写回会经派生 query 抖动 load 身份）。
+        if (lastPage !== query.page) setCdState({ pg: lastPage });
         return false;
       }
       setSnapshot({ ...response.data, page: query.page });
       return true;
     } catch { if (epoch.current.current(version)) setError('兑换码读取失败；查询和上次列表保留。'); return false; }
     finally { if (epoch.current.current(version)) setLoading(false); }
-  }, [query, request]);
+  }, [cdState.q, cdState.ch, cdState.mt, cdState.cp, cdState.st, cdState.pg, codeLimit, request, setCdState]);
   const loadRedemptions = useCallback(async () => {
     const version = redemptionEpoch.current.next(); setRecordsLoading(true); setRecordsError('');
     try {
@@ -183,7 +204,7 @@ function CodesPanelV2({ request }: { request: AdminRequest }) {
   useEffect(() => { void loadCodes(); return () => epoch.current.invalidate(); }, [loadCodes]);
   useEffect(() => { void loadRedemptions(); return () => redemptionEpoch.current.invalidate(); }, [loadRedemptions]);
   const syncLocks = () => setLockView(locks.current.snapshot());
-  const apply = () => { if (locks.current.any()) return; setQuery({ ...draft, page: 1 }); setRedemptionPage(1); };
+  const apply = () => { if (locks.current.any()) return; setCdState({ q: draft.search.trim(), ch: draft.channel.trim(), mt: draft.memberType, cp: draft.copied, st: draft.status, pg: 1 }); setRedemptionPage(1); };
   const refresh = () => { if (!locks.current.any()) { void loadCodes(); void loadRedemptions(); } };
   const previewGeneration = () => {
     if (locks.current.any()) return;
@@ -284,17 +305,19 @@ function CodesPanelV2({ request }: { request: AdminRequest }) {
       <label>权益<select value={draft.memberType} onChange={event => setDraft(value => ({ ...value, memberType: event.target.value as CodeQuery['memberType'] }))}><option value="all">全部</option><option value="1">普通VIP</option><option value="2">商家Pro</option></select></label>
       <label>发售标记<select value={draft.copied} onChange={event => setDraft(value => ({ ...value, copied: event.target.value as CodeQuery['copied'] }))}><option value="all">全部</option><option value="true">有标记</option><option value="false">无标记</option></select></label>
       <label>兑换 / 删除状态<select value={draft.status} onChange={event => { clearDrillPreset(); setDraft(value => ({ ...value, status: event.target.value as CodeQuery['status'] })); }}><option value="all">全部</option><option value="available">可用</option><option value="redeemed">已兑换</option><option value="delete-pending">删除等待</option></select></label>
-      <div className="admin-filter-actions"><AdminButton data-code-query variant="primary" disabled={anyWrite} onClick={apply}>查询</AdminButton><AdminButton disabled={anyWrite} onClick={() => { clearDrillPreset(); setDraft(emptyCodeQuery()); setQuery(emptyCodeQuery()); setRedemptionPage(1); }}>重置</AdminButton></div>
+      <div className="admin-filter-actions"><AdminButton data-code-query variant="primary" disabled={anyWrite} onClick={apply}>查询</AdminButton><AdminButton disabled={anyWrite} onClick={() => { clearDrillPreset(); setDraft(emptyCodeQuery()); setCdState({ q: '', ch: '', mt: 'all', cp: 'all', st: 'all', pg: 1 }); setCodeLimit(20); setRedemptionPage(1); }}>重置</AdminButton></div>
     </div>
     <section className="admin-stage-panel" aria-busy={loading}><h2 className="admin-detail-title">兑换码列表</h2>{loading && snapshot && <p role="status" className="admin-result-caption">正在读取，旧列表保留…</p>}
       {!snapshot ? loading ? <AdminLoading label="正在读取兑换码…" /> : <AdminEmptyState title="尚无成功读取结果" /> : snapshot.items.length ? <>
         <AdminDataTable columns={codeColumns} rows={snapshot.items} rowKey={code => code.id} ariaLabel="兑换码列表" minWidth={850}
           rowAttrs={code => ({ className: codeSaleRowClassName(code.copied), 'data-code-row': code.id })} />
         <Pager page={snapshot.page ?? query.page} total={snapshot.total} limit={snapshot.limit} loading={loading || anyWrite || Boolean(error)} label="兑换码列表分页"
-          change={page => setQuery(value => ({ ...value, page }))} onLimitChange={limit => setQuery(value => ({ ...value, limit, page: 1 }))} />
+          change={page => setCdState({ pg: page })} onLimitChange={limit => { setCodeLimit(limit); setCdState({ pg: 1 }); }} />
       </> : <AdminEmptyState title="没有匹配兑换码" description="调整已提交筛选或重置后重试。" />}
     </section>
     <section className="admin-stage-panel" aria-busy={recordsLoading}><AdminToolbar><h2>兑换使用记录</h2><p>按当前卡密搜索条件分页；其它发行筛选不冒充兑换记录筛选。</p></AdminToolbar>
+      <CsvExportEntry description="导出兑换记录 CSV（vip_code_redemptions 全量，最多 10000 行，文件名含 UTC 日期）"
+        entries={[{ type: 'redemptions', label: '导出兑换记录 CSV' }]} />
       {recordsError && <AdminErrorState message={recordsError} retry={() => void loadRedemptions()} busy={recordsLoading} />}
       <p className="admin-result-caption">服务端累计兑换 {number(records?.stats?.total)} · VIP {number(records?.stats?.vip)} · Pro {number(records?.stats?.pro)}</p>
       {!records ? recordsLoading ? <AdminLoading label="正在读取兑换记录…" /> : <AdminEmptyState title="尚无成功读取结果" /> : records.items.length ? <><AdminDataTable columns={redemptionColumns} rows={records.items} rowKey={item => item.id} ariaLabel="兑换使用记录" minWidth={640} /><Pager page={records.page} total={records.total} limit={records.limit} loading={recordsLoading || Boolean(recordsError)} label="兑换记录分页" change={setRedemptionPage} onLimitChange={limit => { setRedemptionLimit(limit); setRedemptionPage(1); }} /></> : <AdminEmptyState title="暂无匹配兑换记录" />}

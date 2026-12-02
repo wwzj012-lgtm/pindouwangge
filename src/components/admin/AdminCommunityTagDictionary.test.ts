@@ -19,6 +19,11 @@ describe('tag dictionary query contract', () => {
     expect(tagDictionaryQuery()).toBe('?status=all&limit=500&offset=0');
     expect(tagDictionaryQuery('hidden', 100, 20)).toBe('?status=hidden&limit=100&offset=20');
   });
+  it('appends q/sort only when set (批次 A 搜索 + 排序)', () => {
+    expect(tagDictionaryQuery('all', 500, 0, '花', '')).toBe('?status=all&limit=500&offset=0&q=' + encodeURIComponent('花'));
+    expect(tagDictionaryQuery('all', 500, 0, '', 'usage_asc')).toBe('?status=all&limit=500&offset=0&sort=usage_asc');
+    expect(tagDictionaryQuery('all', 500, 0, '海豚', 'name')).toBe('?status=all&limit=500&offset=0&q=' + encodeURIComponent('海豚') + '&sort=name');
+  });
   it('builds update bodies with at least one field', () => {
     expect(tagUpdateBody('花', { name: '花朵' })).toEqual({ tag: '花', name: '花朵' });
     expect(tagUpdateBody('花', { status: 'hidden' })).toEqual({ tag: '花', status: 'hidden' });
@@ -37,6 +42,15 @@ describe('AdminCommunityTagDictionary', () => {
     expect(html).toContain('data-tag-toggle="海豚"');
     expect(html).toContain('已隐藏');
     expect(html).toContain('9');
+  });
+
+  it('renders search and sort controls with the default usage sort (批次 A)', () => {
+    const html = renderToStaticMarkup(React.createElement(AdminCommunityTagDictionary, { request: okRequest, initialItems: [item('花')] }));
+    expect(html).toContain('data-tag-search');
+    expect(html).toContain('data-tag-sort');
+    expect(html).toContain('按使用次数（默认）');
+    expect(html).toContain('按展示名');
+    expect(html).toContain('role="search"');
   });
 
   it('keeps the hidden toggle behind a confirm dialog', () => {

@@ -56,6 +56,16 @@ export const emptyUserQuery = (): UserQuery => ({
   role: '', vip: '', memberType: '', registeredFrom: '', registeredTo: '',
   sortBy: 'registered_at', sortDir: 'desc',
 });
+
+/**
+ * 全局搜索深链（批次 B ⑤）：URL 带 u_q 参数时，用户列表首屏查询预填该关键词，
+ * 实现搜索结果「去用户管理查看全部 / 点击用户定位」的跳转承接。
+ */
+export function usersQueryFromUrl(search: string, base: UserQuery): UserQuery {
+  const q = new URLSearchParams(search).get('u_q');
+  if (!q) return base;
+  return { ...base, search: q.slice(0, 120) };
+}
 export function userQueryString(query: UserQuery): string {
   const params = new URLSearchParams({ page: String(Math.max(1, Math.floor(query.page))), limit: '20', status: query.status });
   if (query.search.trim()) params.set('search', query.search.trim()); if (query.tag) params.set('tag', query.tag);
@@ -160,12 +170,24 @@ export function parseBatchOutcome(value: unknown): BatchOutcome | null {
   return { total, succeeded, failed };
 }
 
-export type CsvExportType = 'users' | 'credit-ledger' | 'redemptions' | 'audit-logs';
+// 批次 A：新增 welfare_grants / credit_checkins / user_activity_logs / announcements
+// 4 类（共 8 类）；导出端点的筛选参数走后端白名单，这里只透传已收集的键值。
+export type CsvExportType =
+  | 'users' | 'credit-ledger' | 'redemptions' | 'audit-logs'
+  | 'welfare_grants' | 'credit_checkins' | 'user_activity_logs' | 'announcements';
 export const CSV_EXPORT_MAX = 10_000;
 
-export function exportCsvPath(type: CsvExportType, limit = CSV_EXPORT_MAX): string {
+/** 导出筛选（后端白名单生效范围：user_activity_logs/announcements/credit_checkins/welfare_grants）。 */
+export type CsvExportFilters = Record<string, string>;
+
+export function exportCsvPath(type: CsvExportType, limit = CSV_EXPORT_MAX, filters: CsvExportFilters = {}): string {
   const bounded = Math.max(1, Math.min(CSV_EXPORT_MAX, Math.floor(limit)));
-  return `/api/admin/export?type=${encodeURIComponent(type)}&limit=${bounded}`;
+  const params = new URLSearchParams({ type, limit: String(bounded) });
+  for (const [key, value] of Object.entries(filters)) {
+    const trimmed = value.trim();
+    if (trimmed) params.set(key, trimmed);
+  }
+  return `/api/admin/export?${params.toString()}`;
 }
 
 export function exportCsvFilename(type: CsvExportType, date = new Date()): string {

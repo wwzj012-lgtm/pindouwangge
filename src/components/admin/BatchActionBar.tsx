@@ -34,6 +34,8 @@ interface BatchActionBarProps {
   onRun: (actionKey: string, params: { reason: string }) => Promise<BatchRunResult>;
   onClear: () => void;
   disabled?: boolean;
+  /** 批次 C ⑧：原因模板（运营预设 chips，点击即填充 reason 输入框）。 */
+  reasonTemplates?: string[];
 }
 
 /** 逐条结果展示：成功行汇总，失败逐条列明（最多渲染 10 条防止弹窗爆长）。 */
@@ -47,14 +49,17 @@ export function BatchOutcomeList({ outcome }: { outcome: BatchOutcome }) {
   </div>;
 }
 
-export function BatchActionBar({ selectedCount, actions, onRun, onClear, disabled = false }: BatchActionBarProps) {
+export function BatchActionBar({ selectedCount, actions, onRun, onClear, disabled = false, reasonTemplates }: BatchActionBarProps) {
   const [pendingAction, setPendingAction] = useState<BatchActionOption | null>(null);
   const [reason, setReason] = useState('');
+  // 批次 UI 精修 ④：就地校验——理由为空的提示在 onBlur 后出现（不抢焦点），
+  // 原因模板 chips 点击即填即解除；确认主按钮的禁用判定 reasonMissing 不变。
+  const [reasonTouched, setReasonTouched] = useState(false);
   const [typedCount, setTypedCount] = useState('');
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<BatchRunResult | null>(null);
   const [directResultOpen, setDirectResultOpen] = useState(false);
-  const close = () => { if (running) return; setPendingAction(null); setReason(''); setTypedCount(''); setResult(null); setDirectResultOpen(false); };
+  const close = () => { if (running) return; setPendingAction(null); setReason(''); setReasonTouched(false); setTypedCount(''); setResult(null); setDirectResultOpen(false); };
   const execute = async (actionKey: string, params: { reason: string }) => {
     setRunning(true); setResult(null);
     try { return await onRun(actionKey, params); }
@@ -62,7 +67,7 @@ export function BatchActionBar({ selectedCount, actions, onRun, onClear, disable
     finally { setRunning(false); }
   };
   const openAction = (action: BatchActionOption) => {
-    if (action.requiresReason) { setResult(null); setReason(''); setTypedCount(''); setPendingAction(action); return; }
+    if (action.requiresReason) { setResult(null); setReason(''); setReasonTouched(false); setTypedCount(''); setPendingAction(action); return; }
     // 普通动作直接执行，不经过确认框；完成后以结果弹窗回显。
     setPendingAction(action); setDirectResultOpen(true);
     void execute(action.key, { reason: '' }).then(outcome => setResult(outcome));
@@ -94,7 +99,19 @@ export function BatchActionBar({ selectedCount, actions, onRun, onClear, disable
       description={'将对勾选的 ' + selectedCount + ' 项逐条执行；单条失败不影响其它条。'}
       subject={`已选 ${selectedCount} 项`}
       impact={`${pendingAction?.label ?? ''} ${selectedCount} 项：逐条提交，逐条成功或失败；结果在提交后展示。`}
-      reason={pendingAction?.requiresReason ? <label className="admin-stage-field">处理原因<textarea data-batch-reason value={reason} maxLength={500} disabled={running} onChange={(event) => setReason(event.target.value)} placeholder="每条审计记录都会带上该原因" /></label> : undefined}
+      reason={pendingAction?.requiresReason ? <label className="admin-stage-field">处理原因
+        {reasonTemplates && reasonTemplates.length > 0 && <span className="admin-reason-templates" data-batch-templates>
+          {reasonTemplates.map(template => (
+            <button key={template} type="button" data-batch-template={template} disabled={running}
+              onClick={() => setReason(template)}>{template}</button>
+          ))}
+        </span>}
+        <textarea data-batch-reason value={reason} maxLength={500} disabled={running}
+          onChange={(event) => setReason(event.target.value)}
+          onBlur={() => setReasonTouched(true)}
+          placeholder="选择上方原因模板或填写自定义原因；每条审计记录都会带上" />
+        {reasonMissing && reasonTouched && <small className="admin-field-hint" data-batch-reason-hint>请选择模板或填写原因</small>}
+      </label> : undefined}
       confirmLabel={'确认' + (pendingAction?.label ?? '')}
       pending={running}
       confirmDisabled={reasonMissing || countMismatch}

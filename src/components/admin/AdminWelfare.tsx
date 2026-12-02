@@ -4,6 +4,7 @@ import { AdminButton } from './AdminPrimitives';
 import { AdminStatusBadge } from './shared/StatusBadge';
 import { EmptyState } from './shared/EmptyState';
 import { LoadingSkeleton } from './shared/LoadingSkeleton';
+import { CsvExportEntry } from './CsvExportButton';
 import './AdminWelfare.css';
 
 export interface WelfareRule {
@@ -221,6 +222,13 @@ export function AdminWelfare({ request, canAdjust }: { request: AdminRequest; ca
         <AdminButton onClick={() => setConfirmAll(null)}>取消</AdminButton>
       </div>
     </div> : null}
+
+    <div className="admin-welfare-card">
+      <h3>发放明细导出</h3>
+      <p>流式导出福利发放明细（rule_id/uid/amount_units/granted_at，最多 10000 行）；核对发放结果可用积分管理页的流水交叉验证。</p>
+      <CsvExportEntry description="导出 CSV（文件名含 UTC 日期）"
+        entries={[{ type: 'welfare_grants', label: '导出发放明细 CSV' }]} />
+    </div>
 
     <div className="admin-welfare-card">
       <h3>规则列表{rules ? <span className="admin-welfare-count">{rules.length} 条</span> : null}</h3>

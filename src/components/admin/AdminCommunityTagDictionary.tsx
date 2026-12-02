@@ -7,6 +7,7 @@ import { AdminStatusBadge } from './shared/StatusBadge';
 import { AdminDataTable, type AdminDataTableColumn } from './shared/AdminDataTable';
 import { EmptyState } from './shared/EmptyState';
 import { LoadingSkeleton } from './shared/LoadingSkeleton';
+import { useAdminUrlState } from './adminUrlState';
 
 /**
  * 批次 5：标签字典治理面板（新 SectionId：tagDictionary）。
@@ -15,10 +16,15 @@ import { LoadingSkeleton } from './shared/LoadingSkeleton';
  * - PUT /api/admin/community/tags/dictionary  改展示名 / 隐藏 / 恢复（cap tags.write，
  *   defineAdminWrite 埋点，后端即时生效：前台只读 active 行）。
  *
+ * 批次 A：加搜索（q 前缀匹配，tag/展示名）与排序（usage_desc 默认 / usage_asc / name），
+ * 筛选进 URL（td_q/td_sort）；行内改名与隐藏流程不变。
+ *
  * 风格对齐 AdminBannedWords：直接操作 + 操作后刷新；隐藏走确认弹窗。
  */
 
 export type TagDictionaryStatus = 'active' | 'hidden';
+/** 排序选项（后端白名单 usage_desc/usage_asc/name）。 */
+export type TagDictionarySort = 'usage_desc' | 'usage_asc' | 'name';
 
 export interface TagDictionaryItem {
   tag: string;
@@ -30,9 +36,17 @@ export interface TagDictionaryItem {
 
 interface TagDictionaryPage { items: TagDictionaryItem[]; total: number; limit: number; offset: number }
 
-/** 列表查询串：status 默认 all（含已隐藏），limit 有服务端上限 500。 */
-export function tagDictionaryQuery(status: 'all' | TagDictionaryStatus = 'all', limit = 500, offset = 0): string {
+/** 标签字典筛选 URL 键（统一键 _q/_sort）。 */
+export interface TagDictionaryUrlState { q: string; sort: string }
+export const tagDictionaryUrlDefaults: TagDictionaryUrlState = { q: '', sort: '' };
+
+/** 列表查询串：status 默认 all（含已隐藏），limit 有服务端上限 500；q/sort 非空才进 URL。 */
+export function tagDictionaryQuery(status: 'all' | TagDictionaryStatus = 'all', limit = 500, offset = 0,
+  q = '', sort = ''): string {
   const params = new URLSearchParams({ status, limit: String(limit), offset: String(offset) });
+  const trimmed = q.trim();
+  if (trimmed) params.set('q', trimmed);
+  if (sort) params.set('sort', sort);
   return `?${params.toString()}`;
 }
 
@@ -44,8 +58,16 @@ export function tagUpdateBody(tag: string, patch: { name?: string; status?: TagD
   return body;
 }
 
+export const TAG_DICTIONARY_SORT_OPTIONS: Array<{ value: TagDictionarySort | ''; label: string }> = [
+  { value: '', label: '按使用次数（默认）' },
+  { value: 'usage_asc', label: '按使用次数升序' },
+  { value: 'name', label: '按展示名' },
+];
+
 export function AdminCommunityTagDictionary({ request, initialItems }: { request: AdminRequest; initialItems?: TagDictionaryItem[] }) {
+  const [filters, setFilters] = useAdminUrlState<TagDictionaryUrlState>('td', tagDictionaryUrlDefaults);
   const [items, setItems] = useState<TagDictionaryItem[] | null>(initialItems ?? null);
+  const [total, setTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -61,10 +83,11 @@ export function AdminCommunityTagDictionary({ request, initialItems }: { request
     setLoading(true);
     setError('');
     try {
-      const result = await request<TagDictionaryPage>('/api/admin/community/tags/dictionary' + tagDictionaryQuery());
+      const result = await request<TagDictionaryPage>('/api/admin/community/tags/dictionary' + tagDictionaryQuery('all', 500, 0, filters.q, filters.sort));
       if (version !== epoch.current) return;
       if (result.ok && result.data && Array.isArray(result.data.items)) {
         setItems(result.data.items);
+        setTotal(result.data.total);
         setNameDrafts(Object.fromEntries(result.data.items.map(item => [item.tag, item.name])));
         return;
       }
@@ -74,9 +97,18 @@ export function AdminCommunityTagDictionary({ request, initialItems }: { request
     } finally {
       if (version === epoch.current) setLoading(false);
     }
-  }, [request]);
+  }, [request, filters.q, filters.sort]);
 
   useEffect(() => { void load(); return () => { epoch.current++; }; }, [load]);
+
+  // 搜索防抖 300ms：输入框走本地草稿，停顿后写入 URL 状态（td_q）触发请求。
+  const [searchDraft, setSearchDraft] = useState(filters.q);
+  useEffect(() => { setSearchDraft(filters.q); }, [filters.q]);
+  useEffect(() => {
+    if (searchDraft === filters.q) return;
+    const timer = setTimeout(() => setFilters({ q: searchDraft }), 300);
+    return () => clearTimeout(timer);
+  }, [searchDraft, filters.q, setFilters]);
 
   const updateTag = useCallback(async (item: TagDictionaryItem, patch: { name?: string; status?: TagDictionaryStatus }, message: string) => {
     setSavingTag(item.tag);
@@ -152,6 +184,19 @@ export function AdminCommunityTagDictionary({ request, initialItems }: { request
       <h2>标签字典</h2>
       <p>改展示名或隐藏标签即时生效；隐藏后前台发布器与筛选不再返回，存量帖子上的标签保留不回扫。</p>
     </AdminToolbar>
+    <div className="admin-stage-panel admin-log-filters" role="search" aria-label="标签字典筛选">
+      <label>搜索标签<input data-tag-search value={searchDraft} maxLength={50} placeholder="前缀匹配标签或展示名"
+        onChange={event => setSearchDraft(event.target.value)}
+        onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); setFilters({ q: searchDraft }); } }} /></label>
+      <label>排序<select data-tag-sort value={filters.sort} aria-label="标签排序"
+        onChange={event => setFilters({ sort: event.target.value })}>
+        {TAG_DICTIONARY_SORT_OPTIONS.map(option => <option key={option.value || 'default'} value={option.value}>{option.label}</option>)}
+      </select></label>
+      <div className="admin-filter-actions">
+        <AdminButton busy={loading} onClick={() => setFilters({ q: searchDraft })}>查询</AdminButton>
+        <AdminButton disabled={loading || (!filters.q && !filters.sort)} onClick={() => { setSearchDraft(''); setFilters(tagDictionaryUrlDefaults); }}>重置</AdminButton>
+      </div>
+    </div>
     {notice && <AdminToast message={notice} onDismiss={() => setNotice('')} />}
     {actionError && <AdminErrorState title="标签更新未完成" message={actionError} retry={() => void load()} busy={loading || savingTag !== null} />}
     {error && <AdminErrorState title="标签字典暂不可用" message={error} retry={() => void load()} busy={loading} />}
@@ -162,7 +207,7 @@ export function AdminCommunityTagDictionary({ request, initialItems }: { request
         : <div className="admin-stage-panel" aria-busy={loading}>
           <AdminDataTable columns={columns} rows={items} rowKey={item => item.tag} ariaLabel="标签字典列表"
             rowAttrs={item => ({ 'data-tag-row': item.tag })} />
-          <p className="admin-stage-footnote">共 {items.length} 条（含已隐藏）；使用次数为后台校准值，展示名与启停状态更新后立即对前台生效。</p>
+          <p className="admin-stage-footnote">共 {total ?? items.length} 条（含已隐藏，服务端封顶 500）；使用次数为后台校准值，展示名与启停状态更新后立即对前台生效。{filters.q || filters.sort ? ' 当前为搜索/排序结果。' : ''}</p>
         </div>}
     <AdminConfirmDialog open={Boolean(pendingHide)}
       title={pendingHide?.status === 'active' ? '隐藏标签' : '恢复标签'}

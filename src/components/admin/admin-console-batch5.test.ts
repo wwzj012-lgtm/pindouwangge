@@ -6,7 +6,7 @@ import {
   visibleMenuSections,
   type AdminCapabilities,
 } from './AdminConsole';
-import { RunLogsSection, runLogsTabs } from './RunLogsSection';
+import { RunLogsSection, initialRunLogsTab, runLogsTabs } from './RunLogsSection';
 import { cronTaskLabels, statusTone } from './CronRunsPanel';
 
 /** 批次 5：IA 重排终态 —— 5 组 15 项。 */
@@ -112,9 +112,17 @@ describe('legacy bookmark compatibility (resolveAdminSection)', () => {
 });
 
 describe('merged runLogs section tabs', () => {
-  it('offers run-logs, cron tasks, admin sessions and the legacy logs source as in-section tabs', () => {
-    expect(runLogsTabs.map(tab => tab.id)).toEqual(['runs', 'cron', 'sessions', 'legacy']);
-    expect(runLogsTabs.map(tab => tab.label)).toEqual(['运行日志', '定时任务', '管理会话', '历史日志']);
+  it('offers run-logs, error events, cron tasks, admin sessions and the legacy logs source as in-section tabs', () => {
+    // 批次 B ⑦：新增「错误事件」页签。
+    expect(runLogsTabs.map(tab => tab.id)).toEqual(['runs', 'errors', 'cron', 'sessions', 'legacy']);
+    expect(runLogsTabs.map(tab => tab.label)).toEqual(['运行日志', '错误事件', '定时任务', '管理会话', '历史日志']);
+  });
+
+  it('lands on the error-events tab when the er_st drill param is present (仪表盘深链)', () => {
+    expect(initialRunLogsTab('')).toBe('runs');
+    expect(initialRunLogsTab('?section=runLogs&er_st=open')).toBe('errors');
+    expect(initialRunLogsTab('?er_st=all')).toBe('errors');
+    expect(initialRunLogsTab('?er_st=bogus')).toBe('runs');
   });
 
   it('renders the default tab (运行日志) without mounting the other panels', () => {

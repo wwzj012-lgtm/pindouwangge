@@ -1,9 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Ban, Eye, KeyRound, Plus, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { AdminPasswordReset } from './AdminPasswordReset';
 import { BatchActionBar } from './BatchActionBar';
 import { CsvExportButton } from './CsvExportButton';
+import { UserDrillPanel } from './AdminUserDrill';
+import { useAdminUrlState } from './adminUrlState';
 import type { AdminRequest } from './adminRequest';
 import { adminPageCount, createFilterDebounce } from './adminPresentation';
 import { AdminBadge, AdminButton, AdminConfirmDialog, AdminDrawer, AdminEmptyState, AdminErrorState, AdminLoading, AdminToolbar } from './AdminPrimitives';
@@ -12,7 +14,7 @@ import { AdminPagination } from './shared/AdminPagination';
 import {
   LatestRequest, buildUserBatchBody, userOverview, dateText, emptyUserQuery, memberLabel, membershipDraft,
   membershipPresentation, membershipProposal, parseBatchOutcome, requestError, returnedExpiry, toggleUserSort,
-  userLabel, userQueryString, type AdminTag, type AdminUser, type MembershipDraft, type UserDetail, type UserQuery,
+  userLabel, userQueryString, usersQueryFromUrl, type AdminTag, type AdminUser, type MembershipDraft, type UserDetail, type UserQuery,
   type UserSortBy, type UserStatus,
 } from './adminUserModel';
 
@@ -28,8 +30,27 @@ export function AdminUsers({ request }: { request: AdminRequest }) {
 function AdminUsersForAccount({ request }: { request: AdminRequest; key?: string }) {
   const { currentUser } = useAuth();
   const [resetUser, setResetUser] = useState<AdminUser | null>(null);
-  const [draft, setDraft] = useState(emptyUserQuery);
-  const [query, setQuery] = useState(emptyUserQuery);
+  // 批次 C ⑩：用户列表查询/页码进 URL（u_q/u_st/u_tag/u_role/u_vip/u_mt/u_from/u_to/u_sort/u_dir/u_pg）。
+  // 全局搜索深链 u_q 与本前缀同名：hook 初始读取即承接预填（批次 B ⑤）。
+  const [urlState, setUrlState] = useAdminUrlState('u', {
+    q: '', st: 'all', tag: '', role: '', vip: '', mt: '', from: '', to: '', sort: 'registered_at', dir: 'desc', pg: 1,
+  });
+  const query = useMemo<UserQuery>(() => ({
+    search: urlState.q,
+    status: urlState.st === 'active' || urlState.st === 'suspended' || urlState.st === 'banned' ? urlState.st : 'all',
+    tag: urlState.tag,
+    page: Math.max(1, Math.floor(urlState.pg)),
+    role: urlState.role === 'admin' || urlState.role === 'user' ? urlState.role : '',
+    vip: urlState.vip === 'true' || urlState.vip === 'false' ? urlState.vip : '',
+    memberType: urlState.mt === '0' || urlState.mt === '1' || urlState.mt === '2' ? urlState.mt : '',
+    registeredFrom: urlState.from,
+    registeredTo: urlState.to,
+    sortBy: urlState.sort === 'credit_balance' ? 'credit_balance' : 'registered_at',
+    sortDir: urlState.dir === 'asc' ? 'asc' : 'desc',
+  }), [urlState]);
+  // 搜索输入草稿本地保留（300ms 防抖提交进 URL）；深链 u_q 预填草稿。
+  const [draft, setDraft] = useState<UserQuery>(() =>
+    usersQueryFromUrl(typeof window === 'undefined' ? '' : window.location.search, emptyUserQuery()));
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(false), [error, setError] = useState('');
   const [tags, setTags] = useState<AdminTag[]>([]), [tagError, setTagError] = useState('');
@@ -45,11 +66,16 @@ function AdminUsersForAccount({ request }: { request: AdminRequest; key?: string
       const result = await request<UsersPage>('/api/admin/users?' + userQueryString(query));
       if (!epoch.current.current(version)) return;
       if (!result.ok || !result.data || !Array.isArray(result.data.items)) { setError(requestError(result, '读取用户列表')); return; }
-      if (query.page > adminPageCount(result.data.total, result.data.limit)) { setQuery(value => ({ ...value, page: adminPageCount(result.data!.total, result.data!.limit) })); return; }
+      if (query.page > adminPageCount(result.data.total, result.data.limit)) {
+        // 批次 C 回归修复：钳页仅在页码真变时写回（同值写回经派生 query 抖动 load 身份）。
+        const lastPage = adminPageCount(result.data!.total, result.data!.limit);
+        if (lastPage !== query.page) setUrlState({ pg: lastPage });
+        return;
+      }
       setSnapshot({ ...result.data, query: { ...query } });
     } catch { if (epoch.current.current(version)) setError('读取用户列表失败，请重试；输入和上次成功结果已保留。'); }
     finally { if (epoch.current.current(version)) setLoading(false); }
-  }, [request, query]);
+  }, [request, urlState.q, urlState.st, urlState.tag, urlState.role, urlState.vip, urlState.mt, urlState.from, urlState.to, urlState.sort, urlState.dir, urlState.pg, setUrlState]);
   const loadTags = useCallback(async () => {
     const version = tagEpoch.current.next(); setTagError('');
     try { const result = await request<{ items: AdminTag[] }>('/api/admin/user-tags'); if (!tagEpoch.current.current(version)) return; if (result.ok && result.data) setTags(result.data.items); else setTagError(requestError(result, '读取标签目录')); }
@@ -61,7 +87,7 @@ function AdminUsersForAccount({ request }: { request: AdminRequest; key?: string
   const draftRef = useRef(draft);
   const applyDraft = useCallback(() => {
     const current = draftRef.current;
-    setQuery({ ...current, search: current.search.trim(), page: 1 });
+    setUrlState({ q: current.search.trim(), pg: 1 });
   }, []);
   const debouncer = useRef<ReturnType<typeof createFilterDebounce> | null>(null);
   if (!debouncer.current) debouncer.current = createFilterDebounce(applyDraft);
@@ -74,8 +100,8 @@ function AdminUsersForAccount({ request }: { request: AdminRequest; key?: string
   }, [draft]);
   useEffect(() => () => debouncer.current?.cancel(), []);
   const apply = () => { debouncer.current?.cancel(); applyDraft(); };
-  const reset = () => { debouncer.current?.cancel(); setDraft(emptyUserQuery()); setQuery(emptyUserQuery()); setChecked(new Set()); };
-  const toggleSort = (column: UserSortBy) => { debouncer.current?.cancel(); setChecked(new Set()); setQuery(current => ({ ...current, ...toggleUserSort(current, column), page: 1 })); };
+  const reset = () => { debouncer.current?.cancel(); setDraft(emptyUserQuery()); setUrlState({ q: '', st: 'all', tag: '', role: '', vip: '', mt: '', from: '', to: '', sort: 'registered_at', dir: 'desc', pg: 1 }); setChecked(new Set()); };
+  const toggleSort = (column: UserSortBy) => { debouncer.current?.cancel(); setChecked(new Set()); const next = toggleUserSort(query, column); setUrlState({ sort: next.sortBy, dir: next.sortDir, pg: 1 }); };
   const toggleChecked = (uid: string) => setChecked(current => {
     const next = new Set(current);
     if (next.has(uid)) next.delete(uid); else next.add(uid);
@@ -190,7 +216,7 @@ function AdminUsersForAccount({ request }: { request: AdminRequest; key?: string
         <div className="admin-users-table-wrap"><AdminDataTable columns={userColumns} rows={snapshot.items} rowKey={user => user.uid} ariaLabel="用户列表" minWidth={850}
           selectable
           selected={checked}
-          selectAllLabel="全选本页"
+          selectAllLabel="全选当前页"
           selectAllChecked={snapshot.items.length > 0 && checked.size >= snapshot.items.length}
           selectAllAttrs={{ 'data-users-select-all': '' }}
           onToggleAll={() => toggleAllChecked()}
@@ -202,7 +228,7 @@ function AdminUsersForAccount({ request }: { request: AdminRequest; key?: string
       </>}
       {snapshot && <AdminPagination label="用户列表分页" total={snapshot.total} limit={snapshot.limit}
         offset={(snapshot.query.page - 1) * snapshot.limit} busy={loading || Boolean(error)}
-        onPageChange={nextOffset => setQuery({ ...query, page: Math.floor(nextOffset / snapshot.limit) + 1 })} />}
+        onPageChange={nextOffset => setUrlState({ pg: Math.floor(nextOffset / snapshot.limit) + 1 })} />}
     </div>
     <p className="admin-stage-footnote">筛选变更后 300ms 自动生效，无需提交。账号列单行展示姓名与邮箱，标签最多内联 2 个小徽标，完整 UID 悬停可见；列表接口未返回时显示 —。排序仅支持注册时间与可用积分。勾选行后可批量封禁/解封；批量操作逐条提交，结果以服务端为准。</p>
     {selected && <UserDetailDrawer key={selected.uid} user={selected} tags={tags} request={request} onClose={close} onRead={value => setDetails(current => ({ ...current, [value.user.uid]: value }))} onChanged={() => void load()} resetEntry={resetEntry} />}
@@ -300,6 +326,10 @@ function UserDetailDrawer({ user, tags, request, onClose, onRead, onChanged, res
       {error && <AdminErrorState title="操作尚未完成" message={error} retry={() => void read()} busy={busy || loading} />}
       {!detail ? loading ? <AdminLoading label="正在读取用户详情…" /> : <AdminEmptyState title="无法读取该用户" description="接口未返回详情；不会按列表信息编造。" /> : <>
         <UserOperationsOverview detail={detail} />
+        {/* 批次 B ⑥：数据下钻（作品 / 帖子 / 处罚时间线 / 全量积分账本，强制分页）。 */}
+        <section className="admin-detail-section"><h2>数据下钻</h2>
+          <UserDrillPanel request={request} uid={user.uid} />
+        </section>
         <section className="admin-detail-section"><h2>账号安全</h2><div className="admin-reset-entry">{resetEntry(detail.user, disabled)}</div></section>
         <section className="admin-detail-section"><h2>会员权益</h2><div className="admin-info-box"><p>当前接口付费字段：<strong>{view.paid}</strong></p><p>当前到期值：{view.expiry}</p>{detail.user.role === 'admin' && <p>Pro来自管理员角色，不代表付费Pro，也不会写回付费字段。</p>}{view.caveat && <p>{view.caveat}</p>}</div>
           <div className="admin-form-grid" key={formVersion}>

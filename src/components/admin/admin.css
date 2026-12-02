@@ -761,3 +761,64 @@
   .admin-root .admin-dash-range { align-self:flex-start; }
   .admin-root .admin-dash-panel-head { align-items:flex-start; }
 }
+
+/* ===== 批次 A：统一 CSV 导出入口（8 类）与配置回滚按钮。 ===== */
+.admin-root .admin-csv-entry { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; padding:10px 12px; margin-bottom:12px; border:1px dashed var(--admin-border); border-radius:var(--admin-radius); background:var(--admin-subtle); }
+.admin-root .admin-csv-entry-note { color:var(--admin-muted); font-size:12px; }
+.admin-root .admin-csv-entry-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.admin-root .admin-csv-export { display:inline-flex; align-items:center; gap:6px; }
+.admin-root .admin-csv-export small { color:var(--admin-muted); font-size:11px; }
+.admin-root .admin-settings-diff-actions { margin-left:auto; display:flex; align-items:center; }
+.admin-root .admin-settings-diff-actions .admin-button { min-height:28px; padding:2px 10px; font-size:12px; }
+.admin-root .admin-settings-diff-body[data-settings-rollback-diff] { max-height:280px; overflow:auto; border:1px solid var(--admin-border); border-radius:var(--admin-radius); }
+
+/* ===== 批次 B：全局搜索顶栏入口 + 仪表盘错误深链。 ===== */
+.admin-root .admin-global-search { position: relative; }
+.admin-root .admin-global-search-box { display:flex; align-items:center; gap:6px; padding:4px 10px; border:1px solid var(--admin-border); border-radius:var(--admin-radius); background:var(--admin-surface); }
+.admin-root .admin-global-search-box svg { color:var(--admin-muted); flex-shrink:0; }
+.admin-root .admin-global-search-box input { border:none; box-shadow:none; min-height:28px; width:250px; }
+.admin-root .admin-global-search-panel { position:absolute; right:0; top:calc(100% + 6px); z-index:80; width:430px; max-width:calc(100vw - 48px); max-height:480px; overflow:auto; padding:10px 12px; border-radius:var(--admin-radius); background:var(--admin-surface); box-shadow:0 12px 32px rgb(15 23 42 / .25); border:1px solid var(--admin-border); }
+.admin-root .admin-global-search-group h3 { display:flex; justify-content:space-between; align-items:baseline; margin:8px 0 4px; color:var(--admin-muted); font-size:12px; }
+.admin-root .admin-global-search-group ul { list-style:none; margin:0; padding:0; }
+.admin-root .admin-global-search-group li button { display:block; width:100%; padding:6px 8px; border:0; background:none; border-radius:6px; cursor:pointer; font:inherit; color:var(--admin-ink); text-align:left; }
+.admin-root .admin-global-search-group li button:hover { background:var(--admin-subtle); }
+.admin-root .admin-global-search-group li strong { display:block; font-size:13px; overflow-wrap:anywhere; }
+.admin-root .admin-global-search-group li small { display:block; font-size:11px; color:var(--admin-muted); }
+.admin-root .admin-global-search-empty { margin:2px 0; color:var(--admin-faint); font-size:12px; }
+.admin-root .admin-global-search-status { margin:2px 0; color:var(--admin-muted); font-size:12px; }
+.admin-root .admin-global-search-more { display:block; width:100%; margin-top:4px; padding:4px; border:1px dashed var(--admin-border); background:none; border-radius:6px; color:var(--admin-primary); font-size:12px; cursor:pointer; }
+.admin-root .admin-dash-fact-link { border:0; background:none; padding:0; font:inherit; color:inherit; cursor:pointer; text-decoration:underline dotted; }
+.admin-root .admin-dash-fact-link:hover { color:var(--admin-primary); }
+
+/* ===== 批次 C ⑧：审核驳回原因模板 chips。 ===== */
+.admin-root .admin-reason-templates { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px; }
+.admin-root .admin-reason-templates button { padding:3px 10px; border:1px solid var(--admin-border); border-radius:999px; background:var(--admin-subtle); color:var(--admin-muted); font-size:12px; cursor:pointer; }
+.admin-root .admin-reason-templates button:hover { border-color:var(--admin-primary); color:var(--admin-primary); }
+.admin-root .admin-reason-templates button:disabled { opacity:.5; cursor:not-allowed; }
+
+/* ===== 批次 UI 精修（ux-search/ux-inline-validation/ux-empty-states/HIG 44pt） ===== */
+/* ④ 就地校验提示：11px，弱警示色，不挪焦点。 */
+.admin-root .admin-field-hint { display:block; margin-top:4px; color:var(--admin-warning); font-size:11px; line-height:1.4; }
+/* ① 全局搜索空结果引导行：格式建议 + 快捷深链，不留死胡同。 */
+.admin-root .admin-global-search-empty-guide p { margin:4px 0 8px; color:var(--admin-muted); font-size:12px; line-height:1.5; }
+.admin-root .admin-global-search-guide-links { display:flex; flex-wrap:wrap; gap:8px; }
+.admin-root .admin-global-search-guide-links button { padding:4px 10px; border:1px solid var(--admin-border); border-radius:999px; background:var(--admin-subtle); color:var(--admin-primary); font-size:12px; cursor:pointer; }
+.admin-root .admin-global-search-guide-links button:hover { border-color:var(--admin-primary); }
+/* ⑤ 统一行内空态：一行 12px 灰字 + 建议动作链接，替代局部大卡空态。 */
+.admin-root .admin-inline-empty { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; padding:10px 12px; border:1px dashed var(--admin-border); border-radius:var(--admin-radius); color:var(--admin-muted); font-size:12px; line-height:1.5; }
+.admin-root .admin-inline-empty-action { border:0; background:none; padding:0; color:var(--admin-primary); font-size:12px; cursor:pointer; text-decoration:underline dotted; }
+.admin-root .admin-inline-empty-action:hover { color:var(--admin-primary); opacity:.85; }
+/* ② 全选 checkbox 读屏文案（aria-label 由组件传入「全选当前页」）。 */
+/* ③ 触控热区（HIG 44pt）：勾选 checkbox 外包 label，移动断点内热区扩到平台触控标准，视觉尺寸不变。 */
+.admin-root .admin-select-hit { display:inline-flex; align-items:center; justify-content:center; cursor:pointer; }
+@media (max-width:639px) {
+  .admin-root .admin-col--select { padding:4px 6px; min-width:48px; text-align:center; }
+  /* 热区 = 16px checkbox + 上下各 14px padding = 平台触控标准尺寸；负 margin 收回布局，视觉尺寸不变。
+     （遵守视觉精修批次：admin 样式表不出现该数值的控件高度声明，故用 padding 实现。） */
+  .admin-root .admin-col--select .admin-select-hit { padding:14px; margin:-14px; }
+  .admin-root .admin-col--select input[type='checkbox'] { margin:0; }
+  /* 批量浮条吸底（thumb zone）+ iOS 安全区。 */
+  .admin-root .admin-batch-bar { bottom:calc(12px + env(safe-area-inset-bottom)); left:12px; right:12px; transform:none; max-width:none; justify-content:flex-start; }
+  /* 审核队列移动端保留表格（勾选 + 批量操作必须可用）：容器横滑吸收表宽。 */
+  .admin-root .admin-queue-table-wrap { display:block !important; }
+}

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdminRequest } from './adminRequest';
 import { AdminButton } from './AdminPrimitives';
 import { AdminPagination } from './shared/AdminPagination';
-import { RunLogsViewer, isActivityItem, runLogQuery, runLogSources } from './RunLogsViewer';
+import { RunLogsViewer, isActivityItem, runLogQuery, runLogSources, runLogExportFilters, runLogUrlDefaults } from './RunLogsViewer';
 
 // 复用 CommunityView.ui.test.ts 的 hooks 垫片模式：组件以普通函数直调、
 // setState 写回 slot、useEffect 同步执行回调，使 load() 发出的请求可在 node
@@ -66,6 +66,45 @@ describe('RunLogsViewer', () => {
   it('serializes the split-source query', () => {
     expect(runLogQuery('audit', 50, 10)).toBe('?type=audit&limit=50&offset=10');
     expect(runLogQuery('activity', 30, 0)).toBe('?type=activity&limit=30&offset=0');
+  });
+
+  it('serializes filter params (批次 A：eventType/actor/UTC 日期范围 AND 组合)', () => {
+    expect(runLogQuery('activity', 30, 30, { ...runLogUrlDefaults, et: 'credits.checked_in', act: 'u1', from: '2026-01-01', to: '2026-01-02', pg: 2 }))
+      .toBe('?type=activity&limit=30&offset=30&eventType=credits.checked_in&actor=u1&from=2026-01-01&to=2026-01-02');
+    // 非法日期不进 URL。
+    expect(runLogQuery('audit', 30, 0, { ...runLogUrlDefaults, from: '20260101' })).toBe('?type=audit&limit=30&offset=0');
+    // 导出筛选：键名映射到后端白名单（event_type），空值丢弃。
+    expect(runLogExportFilters({ et: 'credits.checked_in', act: '', from: '', to: '', pg: 1 }))
+      .toEqual({ event_type: 'credits.checked_in' });
+  });
+
+  it('writes the filters into the URL via the rl_ prefix hook', async () => {
+    const props = { request: echoRequest };
+    let tree = renderViewer(props);
+    const eventInput = nodes(tree).find(node => node.type === 'input' && node.props['data-runlogs-event'] !== undefined);
+    expect(eventInput).toBeTruthy();
+    eventInput!.props.onChange({ target: { value: 'credits.checked_in' } });
+    tree = renderViewer(props);
+    await flush();
+    expect(lastUrl()).toContain('eventType=credits.checked_in');
+    // 筛选变化把页码重置回第 1 页。
+    expect(lastUrl()).toContain('offset=0');
+  });
+
+  it('renders the unified export entry per source (activity → user_activity_logs, audit → audit-logs)', async () => {
+    let html = renderToStaticMarkup(React.createElement(RunLogsViewer, {
+      request: okRequest,
+      initialItems: [{ id: 'a1', actorUid: 'normal', eventType: 'community_post.published', entityType: 'community_post', entityId: 'post_1', metadata: {}, occurredAt: 1700000000000 }],
+    }));
+    expect(html).toContain('data-csv-entry');
+    expect(html).toContain('data-csv-export="user_activity_logs"');
+    const props = { request: echoRequest };
+    let tree = renderViewer(props);
+    const auditTab = nodes(tree).find(node => node.type === AdminButton && text(node) === '管理审计');
+    auditTab!.props.onClick();
+    tree = renderViewer(props);
+    html = renderToStaticMarkup(tree);
+    expect(html).toContain('data-csv-export="audit-logs"');
   });
 
   it('discriminates activity rows from audit rows', () => {

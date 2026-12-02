@@ -3,6 +3,7 @@ import { AdminButton, AdminConfirmDialog, AdminDialog } from './AdminPrimitives'
 import { AdminDataTable, type AdminDataTableColumn } from './shared/AdminDataTable';
 import { AdminPagination } from './shared/AdminPagination';
 import { AdminToast } from './shared/AdminToast';
+import { CsvExportEntry } from './CsvExportButton';
 import {
   CREDIT_PAGE_SIZE, CREDIT_TYPES, creditLedgerQuery, formatCreditUnits, matchesCreditAdjustment,
   parseCreditPoints, readCreditRecovery, saveCreditRecovery, validCreditAccount,
@@ -214,6 +215,11 @@ function AdminCreditsPanel({ request, canAdjust, operatorUid }: AdminCreditsProp
   ];
   return <section className="admin-credits" aria-label="积分管理">
     <header><h2>积分管理</h2><p>查看用户可用与冻结积分，核查最近消费，并留下完整的调整记录。</p></header>
+    <CsvExportEntry description="导出 CSV（文件名含 UTC 日期）：签到记录支持按当前选中用户筛选"
+      entries={[
+        { type: 'credit-ledger', label: '导出积分流水 CSV' },
+        { type: 'credit_checkins', label: '导出签到记录 CSV', filters: uid ? { uid } : {} },
+      ]} />
     <form className="admin-credits-filters" onSubmit={filters} aria-label="积分筛选">
       <label>搜索用户<input value={qDraft} maxLength={128} onChange={e=>setQDraft(e.target.value)} placeholder="用户名、邮箱或用户 ID" /></label>
       <label>开始时间<input type="datetime-local" value={fromDraft} onChange={e=>setFromDraft(e.target.value)} /></label>

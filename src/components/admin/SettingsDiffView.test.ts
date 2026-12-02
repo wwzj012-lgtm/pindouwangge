@@ -5,6 +5,8 @@ import type { AdminRequest } from './adminRequest';
 import {
   SettingsDiffView,
   fetchAllSettingKeys,
+  fetchSettingValue,
+  newIdempotencyKey,
   SETTING_KEYS_MAX_PAGES,
   settingDiffLines,
   settingSnapshotText,
@@ -101,6 +103,35 @@ describe('fetchAllSettingKeys（分页拉取设置键）', () => {
   it('throws with the backend error text when a page fails', async () => {
     const request: AdminRequest = async <T,>() => ({ ok: false, status: 400, error: 'limit 必须在 1-100 之间' } as unknown as T);
     await expect(fetchAllSettingKeys(request)).rejects.toThrow('limit 必须在 1-100 之间');
+  });
+});
+
+describe('fetchSettingValue（回滚复核取当前值）', () => {
+  it('finds the current value for the selected key across pages', async () => {
+    const paths: string[] = [];
+    const request: AdminRequest = async <T,>(path: string) => {
+      paths.push(path);
+      const offset = Number(new URL('https://x' + path).searchParams.get('offset'));
+      const items = [
+        { key: `a_${offset}`, value: null },
+        { key: 'checkin_reward_cycle_units', value: [400, 500] },
+      ];
+      return { ok: true, status: 200, data: { items, total: 2, limit: 100, offset } } as unknown as T;
+    };
+    expect(await fetchSettingValue(request, 'checkin_reward_cycle_units')).toEqual([400, 500]);
+    expect(paths[0]).toContain('limit=100&offset=0');
+  });
+
+  it('throws instead of guessing when the key is gone', async () => {
+    const request: AdminRequest = async <T,>() => ({ ok: true, status: 200, data: { items: [{ key: 'other', value: 1 }], total: 1, limit: 100, offset: 0 } } as unknown as T);
+    await expect(fetchSettingValue(request, 'missing')).rejects.toThrow('未找到该配置键的当前值');
+  });
+
+  it('generates a fresh idempotency key each call', () => {
+    const first = newIdempotencyKey();
+    const second = newIdempotencyKey();
+    expect(first).not.toBe(second);
+    expect(first.length).toBeGreaterThan(8);
   });
 });
 

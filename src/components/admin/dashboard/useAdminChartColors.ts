@@ -55,6 +55,7 @@ export function readAdminChartColorsFromDom(scope: Element | null): ReturnType<t
 /**
  * 组件用 hook：挂载后读一次 `.admin-root` 的 CSS 变量并缓存。
  * 首次渲染用兜底色，避免图表首帧透明/闪烁。
+ * （批次 C 调整：暗色模式本期不接线，维持 P2 预留现状；token 已备好。）
  */
 export function useAdminChartColors(): ReturnType<typeof resolveChartColors> {
   const [colors, setColors] = useState<ReturnType<typeof resolveChartColors>>(() => resolveChartColors(() => ''));

@@ -19,6 +19,7 @@ import { SettingsDiffView } from './SettingsDiffView';
 import { AdminBadge, AdminButton, AdminConfirmDialog, AdminDrawer, AdminEmptyState, AdminErrorState, AdminLoading, AdminToolbar } from './AdminPrimitives';
 import { createAdminBlobRequest, createAdminRequest, type AdminApiResult, type AdminRequest } from './adminRequest';
 import { AdminConnectionNotices } from './adminConnectionNotices';
+import { AdminGlobalSearch } from './AdminGlobalSearch';
 import { parseDashboardRange, type DashboardRange } from './dashboard/dashboardRange';
 import './admin.css';
 
@@ -125,6 +126,18 @@ function normalizeLegacySectionUrl() {
   if (!mapped) return;
   url.searchParams.set('section', mapped);
   window.history.replaceState(window.history.state, '', url);
+}
+
+/** 批次 C：导航 URL 构造（可测纯函数，集成回归护栏的一环）。
+ *  写入 section、清掉旧 preset 下钻参数、合并模块 query（u_q/cm_q/cd_q 等深链
+ *  承载于 ⑩ URL 状态规范）；返回新的 search 串（含 `?`）。 */
+export function applySectionNavigate(search: string, section: string, query?: Record<string, string>): string {
+  const url = new URL('https://admin.local/' + (search.startsWith('?') ? search : search ? `?${search}` : ''));
+  url.searchParams.set('section', section);
+  // 批次 3：待办卡下钻的预置筛选参数；先清掉旧的再写入新的。
+  url.searchParams.delete('preset');
+  for (const [key, value] of Object.entries(query ?? {})) url.searchParams.set(key, value);
+  return `${url.search}`;
 }
 
 function Sidebar({ active, navigate, returnToApp, visibleSections }: { active: SectionId; navigate: (id: SectionId) => void; returnToApp: () => void; visibleSections: ReadonlySet<SectionId> }) {
@@ -324,10 +337,7 @@ function AdminConsoleSession(_props: { key?: string }) {
       edits.current.clear(); setActiveSection(action.section);
       if (!action.fromHistory) {
         const url = new URL(window.location.href);
-        url.searchParams.set('section', action.section);
-        // 批次 3：待办卡下钻的预置筛选参数；先清掉旧的再写入新的。
-        url.searchParams.delete('preset');
-        for (const [key, value] of Object.entries(action.query ?? {})) url.searchParams.set(key, value);
+        url.search = applySectionNavigate(url.search, action.section, action.query);
         window.history.pushState({}, '', url);
       }
     }
@@ -424,7 +434,7 @@ function AdminConsoleSession(_props: { key?: string }) {
     <div className="admin-layout"><header className="admin-header"><div className="admin-header-title">
       <AdminButton className="admin-mobile-menu" iconOnly variant="ghost" aria-label="打开菜单" aria-expanded={mobileNavigation} onClick={() => setMobileNavigation(true)}><Menu aria-hidden="true" /></AdminButton>
       <div><nav className="admin-breadcrumb" aria-label="面包屑"><span>管理工作台</span><ChevronRight aria-hidden="true" /><span>{GROUPS.find(group => group.id === section.group)?.label}</span></nav><h1>{section.label}</h1></div>
-    </div><div className="admin-header-actions"><div className="admin-account"><span className="admin-account-name">{currentUser?.displayName || currentUser?.email || '管理员'}</span><span className="admin-account-session" title="后台会话有效；会话会定时失效，届时需重新进入"><i aria-hidden="true" />会话有效</span></div>
+    </div><div className="admin-header-actions"><AdminGlobalSearch request={adminRequest} onNavigate={(id, query) => navigate(MENU_ITEMS.some(item => item.id === id) ? id as SectionId : 'dashboard', query)} /><div className="admin-account"><span className="admin-account-name">{currentUser?.displayName || currentUser?.email || '管理员'}</span><span className="admin-account-session" title="后台会话有效；会话会定时失效，届时需重新进入"><i aria-hidden="true" />会话有效</span></div>
       <AdminButton data-admin-refresh data-admin-focus-fallback iconOnly variant="ghost" aria-label={'刷新' + section.label} title={'只刷新' + section.label} busy={busy} onClick={() => queueAction({ kind: 'refresh' })}>{!busy && <RefreshCw aria-hidden="true" />}</AdminButton>
       <AdminButton iconOnly variant="ghost" aria-label="退出后台会话" title="退出后台会话" busy={loggingOut} onClick={() => { if (!loggingOut) void logout(); }}><LogOut aria-hidden="true" /></AdminButton>
     </div></header>

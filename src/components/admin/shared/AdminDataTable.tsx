@@ -97,7 +97,7 @@ export function AdminDataTable<T>({
   minWidth,
   selectable = false,
   selected,
-  selectAllLabel = '全选本页',
+  selectAllLabel = '全选当前页',
   selectAllChecked = false,
   onToggleAll,
   selectAllAttrs,
@@ -115,8 +115,10 @@ export function AdminDataTable<T>({
     <table className={tableClass} aria-label={ariaLabel} style={minWidth ? { minWidth } : undefined}>
       <thead><tr>
         {selectColumn && <th className="admin-col--select" aria-label={selectAllLabel}>
-          <input type="checkbox" aria-label={selectAllLabel} checked={selectAllChecked}
-            {...(selectAllAttrs ?? {})} onChange={event => onToggleAll?.(event.currentTarget.checked)} />
+          <label className="admin-select-hit">
+            <input type="checkbox" aria-label={selectAllLabel} checked={selectAllChecked}
+              {...(selectAllAttrs ?? {})} onChange={event => onToggleAll?.(event.currentTarget.checked)} />
+          </label>
         </th>}
         {columns.map(column => {
           const ariaSort = column.sortable ? sortValue(column.sortDirection) : undefined;
@@ -132,10 +134,12 @@ export function AdminDataTable<T>({
         return <React.Fragment key={key}>
           <tr {...attrs}>
             {selectColumn && <td className="admin-col--select">
-              <input type="checkbox" aria-label={rowSelectLabel?.(row, index) ?? '选择本行'}
-                checked={selected?.has(key) ?? false}
-                {...(rowSelectAttrs?.(row, index) ?? {})}
-                onChange={event => onToggleRow?.(row, event.currentTarget.checked)} />
+              <label className="admin-select-hit">
+                <input type="checkbox" aria-label={rowSelectLabel?.(row, index) ?? '选择本行'}
+                  checked={selected?.has(key) ?? false}
+                  {...(rowSelectAttrs?.(row, index) ?? {})}
+                  onChange={event => onToggleRow?.(row, event.currentTarget.checked)} />
+              </label>
             </td>}
             {columns.map(column => <td key={column.key}
               className={[alignClass(column), column.sticky === 'right' ? 'admin-col--sticky-right' : ''].filter(Boolean).join(' ')}

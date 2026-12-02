@@ -1,12 +1,14 @@
 import { useAuth } from '../../context/AuthContext';
 import { contentRecoveryFor } from './adminWriteRecovery';
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useAdminUrlState } from './adminUrlState';
 import { Eye, RefreshCw, ShieldAlert } from 'lucide-react';
 import { createAdminBlobRequest, type AdminBlobRequest, type AdminRequest } from './adminRequest';
 import { AdminButton, AdminConfirmDialog, AdminEmptyState, AdminErrorState, AdminLoading, AdminToolbar } from './AdminPrimitives';
 import { AdminDataTable, type AdminDataTableColumn } from './shared/AdminDataTable';
+import { BatchActionBar, type BatchRunResult } from './BatchActionBar';
 import { AdminPagination } from './shared/AdminPagination';
-import { dateText } from './adminUserModel';
+import { dateText , parseBatchOutcome } from './adminUserModel';
 import { clearDrillPreset, communityTabFromPreset, drillPresetFromLocation } from './adminDrillPreset';
 
 type CommunityStatus = 'all' | 'public' | 'private' | 'blocked' | 'withdrawn';
@@ -69,6 +71,22 @@ export function communityTabLabel(tab: AdminCommunityTab): string {
 export function reviewQueuePath(status: QueueStatusFilter, page: number): string {
   const params = new URLSearchParams({ status, limit: String(TAB_LIMIT), offset: String(Math.max(0, page) * TAB_LIMIT) });
   return '/api/admin/community/review-queue?' + params.toString();
+}
+
+/** 批次 C ⑧：审核驳回原因模板（4 个运营预设；选中即填充 reason）。 */
+export const REVIEW_REASON_TEMPLATES = [
+  '图片与内容不符',
+  '标题或标签命中违禁词',
+  '重复灌水内容',
+  '涉嫌侵权，需补充授权说明',
+] as const;
+
+/** 批次 C ⑧：批量审核请求体（与后端 parseReviewBatchBody 契约对齐）。 */
+export function reviewBatchBody(ids: string[], decision: ReviewDecisionValue, reason: string, template?: string): Record<string, unknown> {
+  const body: Record<string, unknown> = { ids, action: decision };
+  if (template) body.template = template;
+  if (reason) body.reason = reason;
+  return body;
 }
 
 export function reviewBody(postId: string, decision: ReviewDecisionValue, note?: string): Record<string, unknown> {
@@ -153,11 +171,14 @@ export function AdminCommunityPosts({ request, previewRequest }: { request: Admi
   const recovery = contentRecoveryFor(currentUser?.uid ?? 'signed-out');
   useSyncExternalStore(recovery.subscribe, recovery.snapshot, recovery.snapshot);
   const scope = (id: string) => '/api/admin/community-review/' + id;
+  // 批次 C ⑩：社区内容查询/页码进 URL（cm_q/cm_st/cm_pg）；深链 cm_q 承接全局搜索。
+  const [cmState, setCmState] = useAdminUrlState('cm', { q: '', st: 'all', pg: 0 });
+  const search = cmState.q;
+  const status = (['all', 'public', 'private', 'blocked', 'withdrawn'] as const).includes(cmState.st as CommunityStatus)
+    ? cmState.st as CommunityStatus : 'all';
+  const page = Math.max(0, Math.floor(cmState.pg));
   const [searchDraft, setSearchDraft] = useState('');
-  const [search, setSearch] = useState('');
   const [statusDraft, setStatusDraft] = useState<CommunityStatus>('all');
-  const [status, setStatus] = useState<CommunityStatus>('all');
-  const [page, setPage] = useState(0);
   const [snapshot, setSnapshot] = useState<CommunityPage | null>(null);
   const [selected, setSelected] = useState<CommunityDetail | null>(null);
   const [loading, setLoading] = useState(false);
@@ -186,6 +207,9 @@ export function AdminCommunityPosts({ request, previewRequest }: { request: Admi
   const [queueLoading, setQueueLoading] = useState(false);
   const [queueError, setQueueError] = useState('');
   const [queueSelected, setQueueSelected] = useState<CommunityQueueItem | null>(null);
+  // 批次 C ⑧：审核队列批量勾选（放行/驳回走 /api/admin/community/review/batch）。
+  const [queueChecked, setQueueChecked] = useState<Set<string>>(new Set());
+  const [batchReviewBusy, setBatchReviewBusy] = useState(false);
   const [queueNote, setQueueNote] = useState('');
   const [reviewBusy, setReviewBusy] = useState(false);
   const [reportStatusDraft, setReportStatusDraft] = useState<ReportStatusFilter>('open');
@@ -246,6 +270,28 @@ export function AdminCommunityPosts({ request, previewRequest }: { request: Admi
     } catch { setQueueError('审核队列读取失败，已有列表保留，可重试。'); }
     finally { if (version === queueEpoch.current) setQueueLoading(false); }
   }, [queuePage, queueStatus, request]);
+
+  /** 批次 C ⑧：批量放行/驳回（逐条提交不中断，聚合审计在服务端）。 */
+  const runBatchReview = useCallback(async (actionKey: string, _params: { reason: string }): Promise<BatchRunResult> => {
+    const ids = Array.from(queueChecked);
+    if (ids.length === 0) return { outcome: null, error: '未选择任何帖子。' };
+    // BatchActionBar 的 actionKey 即 approve/reject；原因在确认框内填写。
+    setBatchReviewBusy(true);
+    try {
+      const result = await request('/api/admin/community/review/batch', {
+        method: 'POST',
+        body: JSON.stringify(reviewBatchBody(ids, actionKey as ReviewDecisionValue, _params.reason)),
+      });
+      if (!result.ok) return { outcome: null, error: result.error ?? '批量审核提交失败，请刷新队列后重试。' };
+      const outcome = parseBatchOutcome(result.data);
+      if (!outcome) return { outcome: null, error: '批量审核结果无法解析，请稍后核对审计日志。' };
+      setQueueChecked(new Set());
+      await loadQueue();
+      return { outcome };
+    } catch {
+      return { outcome: null, error: '批量审核请求结果不确定；请刷新队列核对状态，不要重复提交。' };
+    } finally { setBatchReviewBusy(false); }
+  }, [queueChecked, request, loadQueue]);
 
   const submitReview = async (decision: ReviewDecisionValue) => {
     if (!queueSelected || writing.current) return;
@@ -318,7 +364,7 @@ export function AdminCommunityPosts({ request, previewRequest }: { request: Admi
     return () => { active = false; controller.abort(); urls.forEach(url => URL.revokeObjectURL(url)); };
   }, [blobRequest, selected]);
 
-  const applyFilters = () => { setPage(0); setSearch(searchDraft.trim()); setStatus(statusDraft); };
+  const applyFilters = () => { setCmState({ q: searchDraft.trim(), st: statusDraft, pg: 0 }); };
   const selectedPost = selected?.post;
   const canModerate = selectedPost?.withdrawnAt === null && (selectedPost?.moderation.state === 'hidden' || selectedPost?.visibility === 'public');
   const action = selectedPost?.moderation.state === 'hidden' ? 'restore' : 'takedown';
@@ -423,7 +469,7 @@ export function AdminCommunityPosts({ request, previewRequest }: { request: Admi
             rowAttrs={post => ({ 'data-community-post': post.id })} /></div>
           <div className="admin-community-cards">{snapshot.items.map(post => <article className="admin-community-card" key={post.id}><strong>{post.title || post.id}</strong><small className="admin-mono" title={post.id}>{post.id}</small><p>{postStatus(post)} · 审核版本 {post.moderation.version}</p><AdminButton onClick={() => void readDetail(post.id)} disabled={detailLoading}>查看详情</AdminButton></article>)}</div>
           <AdminPagination label="社区帖子分页" total={snapshot.total} limit={LIMIT} offset={page * LIMIT} busy={loading}
-            onPageChange={nextOffset => setPage(Math.floor(nextOffset / LIMIT))} />
+            onPageChange={nextOffset => setCmState({ pg: Math.floor(nextOffset / LIMIT) })} />
         </>}
       </section>
       {/* 没有选中帖子时不渲染右栏：原来固定占 380px 只放一句"选择一个帖子"，大半屏被空面板吃掉。选中后才展开，列表自动收窄。 */}
@@ -455,8 +501,36 @@ export function AdminCommunityPosts({ request, previewRequest }: { request: Admi
       {queueError && <AdminErrorState title="审核队列读取未完成" message={queueError} retry={() => void loadQueue()} busy={queueLoading} />}
       {queueLoading && !queueData ? <AdminLoading label="正在读取审核队列…" /> : !queueData ? <AdminEmptyState title="暂无成功读取结果" description="请重试读取，不把失败当作空列表。" />
         : queueData.items.length === 0 ? <AdminEmptyState title="队列为空" description="当前筛选下没有待处理的帖子。" />
-        : <div className="admin-community-table-wrap"><AdminDataTable className="table-fixed" columns={queueColumns} rows={queueData.items} rowKey={item => item.postId} ariaLabel="审核队列列表" minWidth={680}
-          rowAttrs={item => ({ 'data-review-queue-item': item.postId })} /></div>}
+        : <>
+          {/* 批次 UI 精修 ③：审核队列在移动端保留表格（勾选+批量操作必须可用），
+              容器横向滚动吸收 680px 表宽，页面本身无横向滚动。 */}
+          <div className="admin-community-table-wrap admin-queue-table-wrap"><AdminDataTable className="table-fixed" columns={queueColumns} rows={queueData.items} rowKey={item => item.postId} ariaLabel="审核队列列表" minWidth={680}
+            selectable
+            selected={queueChecked}
+            selectAllLabel="全选当前页"
+            selectAllChecked={queueData.items.length > 0 && queueChecked.size >= queueData.items.length}
+            selectAllAttrs={{ 'data-review-select-all': '' }}
+            onToggleAll={() => setQueueChecked(current => current.size >= queueData.items.length ? new Set() : new Set(queueData.items.map(item => item.postId)))}
+            rowSelectLabel={item => '勾选 ' + (item.title || item.postId)}
+            rowSelectAttrs={item => ({ 'data-review-check': item.postId })}
+            onToggleRow={item => setQueueChecked(current => {
+              const next = new Set(current);
+              if (next.has(item.postId)) next.delete(item.postId); else next.add(item.postId);
+              return next;
+            })}
+            rowAttrs={item => ({ 'data-review-queue-item': item.postId })} /></div>
+          <BatchActionBar
+            selectedCount={queueChecked.size}
+            disabled={batchReviewBusy || queueLoading}
+            reasonTemplates={REVIEW_REASON_TEMPLATES as unknown as string[]}
+            actions={[
+              { key: 'approve', label: '放行' },
+              { key: 'reject', label: '驳回', requiresReason: true },
+            ]}
+            onRun={runBatchReview}
+            onClear={() => setQueueChecked(new Set())}
+          />
+        </>}
       <AdminPagination label="审核队列分页" total={queueData?.total ?? 0} limit={TAB_LIMIT} offset={queuePage * TAB_LIMIT} busy={queueLoading}
         onPageChange={nextOffset => setQueuePage(Math.floor(nextOffset / TAB_LIMIT))} />
       {queueSelected && <div className="admin-community-detail" data-review-target={queueSelected.postId}>
